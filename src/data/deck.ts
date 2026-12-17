@@ -46,28 +46,32 @@ export function dealDeck(bank: Bank, opts: DeckOptions): IndexQuestion[] {
 }
 
 function tryDeal(pool: IndexQuestion[], rounds: number, rng: () => number): IndexQuestion[] | null {
-  const byFamily = new Map<string, IndexQuestion[]>();
-  for (const q of pool) byFamily.set(q.family, [...(byFamily.get(q.family) ?? []), q]);
-  const families = [...byFamily.keys()];
-  if (families.length < rounds) return null;
+  const shuffled = pool
+    .map((q) => ({ q, k: rng() }))
+    .sort((a, b) => a.k - b.k)
+    .map((x) => x.q);
   const wantIntersections = 1 + Math.floor(rng() * 2); // 1 or 2
-  const shuffledFamilies = families.sort(() => rng() - 0.5);
   const chosen: IndexQuestion[] = [];
-  let intersections = 0;
-  for (const fam of shuffledFamilies) {
+  const families = new Set<string>();
+  // Intersections first (one or two simple ones), then broad prompts from other families.
+  for (const q of shuffled) {
+    if (chosen.length >= wantIntersections) break;
+    if (q.intersection && !families.has(q.family)) {
+      chosen.push(q);
+      families.add(q.family);
+    }
+  }
+  if (chosen.length === 0) return null;
+  for (const q of shuffled) {
     if (chosen.length >= rounds) break;
-    const options = byFamily.get(fam)!.slice().sort(() => rng() - 0.5);
-    const needBroad = rounds - chosen.length <= Math.max(0, 3 - chosen.filter((q) => !q.intersection).length);
-    const pick =
-      options.find((q) => (needBroad ? !q.intersection : true) && (!q.intersection || intersections < wantIntersections)) ?? null;
-    if (!pick) continue;
-    if (pick.intersection) intersections++;
-    chosen.push(pick);
+    if (!q.intersection && !families.has(q.family)) {
+      chosen.push(q);
+      families.add(q.family);
+    }
   }
   if (chosen.length < rounds) return null;
-  if (intersections < 1 || intersections > 2) return null;
-  if (chosen.filter((q) => !q.intersection).length < 3) return null;
-  // Deepest broad prompt last; keep the rest in dealt order.
+  // Deepest broad prompt last; the rest in a shuffled order.
   const broad = chosen.filter((q) => !q.intersection).sort((a, b) => b.recognizable - a.recognizable)[0];
-  return [...chosen.filter((q) => q !== broad), broad];
+  const rest = chosen.filter((q) => q !== broad).sort(() => rng() - 0.5);
+  return [...rest, broad];
 }

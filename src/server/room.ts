@@ -1,0 +1,542 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import type { Bank } from "../data/bank";
+import { dealDeck } from "../data/deck";
+import { Match, type Rng } from "../engine/match";
+import type { EngineEvent, Pick } from "../engine/types";
+import { GAME_CONFIG } from "../shared/config";
+import {
+  EMOTES,
+  sanitizeProfile,
+  type Awards,
+  type Emote,
+  type JoinAck,
+  type PersonView,
+  type PickView,
+  type Profile,
+  type RoomEvent,
+  type RoomView,
+  type SlotView,
+  type SubmitAck,
+} from "../shared/protocol";
+import type { GameLog } from "./log";
+
+export interface Clock {
+  now(): number;
+  setTimer(at: number, fn: () => void): () => void;
+}
+
+export const realClock: Clock = {
+  now: () => Date.now(),
+  setTimer(at, fn) {
+    const t = setTimeout(fn, Math.max(0, at - Date.now()));
+    return () => clearTimeout(t);
+  },
+};
+
+export interface Transport {
+  /** Send a fresh per-person snapshot. */
+  snapshot(personId: string, view: RoomView): void;
+  /** Broadcast an ordered room event to everyone in the room. */
+  event(e: RoomEvent): void;
+}
+
+interface Person extends Profile {
+  id: string;
+  token: string;
+  connections: number;
+  joinedAt: number;
+  seated: boolean;
+  ready: boolean;
+  wins: number;
+  calls: { right: number; total: number };
+  lastReactionAt: number;
+}
+
+export class Room {
+  readonly code: string;
+  people = new Map<string, Person>();
+  hostId = "";
+  match: Match | null = null;
+  revision = 0;
+  seq = 0;
+  matchesPlayed = 0;
+  lastActivity: number;
+  private usedQuestions = new Set<string>();
+  private cancelTimer: (() => void) | null = null;
+  private aloneUntil: number | null = null;
+  private predictions = new Map<number, Map<string, "survive" | "caught">>();
+  private lostPick: Pick | null = null;
+
+  constructor(
+    code: string,
+    private bank: Bank,
+    private transport: Transport,
+    private clock: Clock = realClock,
+    private rng: Rng = Math.random,
+    private log?: GameLog,
+    private config?: Partial<typeof GAME_CONFIG>,
+  ) {
+    this.code = code;
+    this.lastActivity = clock.now();
+  }
+
+  // ---------------------------------------------------------------- membership
+
+  /** Join or rejoin. A valid reconnect token restores the same seat. */
+  join(profileIn: Partial<Profile>, token?: string): JoinAck & { personId?: string } {
+    const now = this.clock.now();
+    this.lastActivity = now;
+    if (token) {
+      const existing = [...this.people.values()].find((p) => p.token === token);
+      if (existing) {
+        existing.connections++;
+        this.onConnectionChange(existing, now);
+        return { ok: true, code: this.code, personId: existing.id, token: existing.token };
+      }
+    }
+    const profile = sanitizeProfile(profileIn);
+    const seatedCount = [...this.people.values()].filter((p) => p.seated).length;
+    const inMatch = this.match && this.match.phase !== "results";
+    const person: Person = {
+      ...profile,
+      nickname: this.uniqueNickname(profile.nickname),
+      id: randomUUID().slice(0, 8),
+      token: randomBytes(16).toString("hex"),
+      connections: 1,
+      joinedAt: now,
+      // New arrivals during a match watch until the next game.
+      seated: !inMatch && seatedCount < GAME_CONFIG.maxPlayers,
+      ready: false,
+      wins: 0,
+      calls: { right: 0, total: 0 },
+      lastReactionAt: 0,
+    };
+    this.people.set(person.id, person);
+    if (!this.hostId || !this.people.get(this.hostId)?.connections) this.hostId = person.id;
+    this.pushEvent({ kind: "joined", seq: 0, at: now, person: person.id });
+    this.broadcast();
+    return { ok: true, code: this.code, personId: person.id, token: person.token };
+  }
+
+  private uniqueNickname(n: string): string {
+    const taken = new Set([...this.people.values()].map((p) => p.nickname.toLowerCase()));
+    if (!taken.has(n.toLowerCase())) return n;
+    for (let i = 2; i < 99; i++) if (!taken.has(`${n} ${i}`.toLowerCase())) return `${n} ${i}`;
+    return n;
+  }
+
+  disconnect(personId: string) {
+    const p = this.people.get(personId);
+    if (!p) return;
+    p.connections = Math.max(0, p.connections - 1);
+    this.onConnectionChange(p, this.clock.now());
+  }
+
+  private onConnectionChange(p: Person, now: number) {
+    const connected = p.connections > 0;
+    if (this.match) this.match.setConnected(p.id, connected);
+    if (!connected) {
+      this.pushEvent({ kind: "left", seq: 0, at: now, person: p.id });
+      // In the lobby, someone who leaves before a match frees their seat after they are gone.
+    }
+    this.transferHostIfNeeded();
+    this.checkAlone(now);
+    this.broadcast();
+  }
+
+  private transferHostIfNeeded() {
+    const host = this.people.get(this.hostId);
+    if (host && host.connections > 0) return;
+    const next = [...this.people.values()]
+      .filter((p) => p.connections > 0)
+      .sort((a, b) => Number(b.seated) - Number(a.seated) || a.joinedAt - b.joinedAt)[0];
+    if (next) this.hostId = next.id;
+  }
+
+  updateProfile(personId: string, profileIn: Partial<Profile>) {
+    const p = this.people.get(personId);
+    if (!p) return;
+    const prof = sanitizeProfile(profileIn);
+    const others = new Set([...this.people.values()].filter((o) => o.id !== personId).map((o) => o.nickname.toLowerCase()));
+    p.nickname = others.has(prof.nickname.toLowerCase()) ? p.nickname : prof.nickname;
+    p.jerseyColor = prof.jerseyColor;
+    p.jerseyNumber = prof.jerseyNumber;
+    p.avatar = prof.avatar;
+    this.broadcast();
+  }
+
+  connectedCount() {
+    return [...this.people.values()].filter((p) => p.connections > 0).length;
+  }
+
+  // ---------------------------------------------------------------- match flow
+
+  startMatch(personId: string): { ok: boolean; error?: string } {
+    const now = this.clock.now();
+    if (personId !== this.hostId) return { ok: false, error: "Only the host can start." };
+    if (this.match && this.match.phase !== "results") return { ok: false, error: "A game is already running." };
+    // Rematch: everyone connected who tapped Run It Back (or everyone, from the lobby).
+    const fromResults = !!this.match;
+    let candidates = [...this.people.values()].filter((p) => p.connections > 0);
+    if (fromResults) candidates = candidates.filter((p) => p.ready || p.id === personId);
+    candidates = candidates.sort((a, b) => Number(b.seated) - Number(a.seated) || a.joinedAt - b.joinedAt).slice(0, GAME_CONFIG.maxPlayers);
+    if (candidates.length < GAME_CONFIG.minPlayers) return { ok: false, error: `Need at least ${GAME_CONFIG.minPlayers} friends ready.` };
+    for (const p of this.people.values()) {
+      p.seated = candidates.includes(p);
+      p.ready = false;
+    }
+    const seats = candidates.map((p) => p.id);
+    const questions = dealDeck(this.bank, { roomSize: seats.length, rng: this.rng, used: this.usedQuestions });
+    this.match = new Match({ seats, questions, bank: this.bank, rng: this.rng, now, config: this.config });
+    this.predictions.clear();
+    this.lostPick = null;
+    this.aloneUntil = null;
+    this.log?.write({ type: "match_start", room: this.code, at: now, seats: seats.length, dataVersion: this.bank.meta.version, questions: questions.map((q) => q.id) });
+    this.handleEngineEvents(this.match.log.slice());
+    this.schedule();
+    this.broadcast();
+    return { ok: true };
+  }
+
+  setReady(personId: string, ready: boolean) {
+    const p = this.people.get(personId);
+    if (!p || !this.match || this.match.phase !== "results") return;
+    p.ready = ready;
+    // Everyone connected is ready: run it back automatically.
+    const connected = [...this.people.values()].filter((x) => x.connections > 0);
+    if (connected.length >= GAME_CONFIG.minPlayers && connected.every((x) => x.ready)) {
+      this.startMatch(this.hostId);
+      return;
+    }
+    this.broadcast();
+  }
+
+  submit(personId: string, turnId: number, requestId: string, text: string, confirmPlayerId?: string): SubmitAck {
+    const now = this.clock.now();
+    this.lastActivity = now;
+    if (!this.match) return { ok: false, code: "not_playing", message: "No game running." };
+    // Resolve any expiry that is already due (the deadline is inclusive), then submit.
+    this.advance(now, false);
+    const res = this.match.submit(personId, turnId, requestId, String(text ?? "").slice(0, 60), now, confirmPlayerId);
+    if (!res.ok) {
+      return { ok: false, code: res.code, message: this.names(res.message), suggestion: res.suggestion };
+    }
+    this.handleEngineEvents(res.events);
+    this.advance(now, false);
+    this.schedule();
+    this.broadcast();
+    return { ok: true, accepted: pickView(res.pick) };
+  }
+
+  react(personId: string, emote: Emote) {
+    const now = this.clock.now();
+    const p = this.people.get(personId);
+    if (!p || !EMOTES.includes(emote)) return;
+    if (now - p.lastReactionAt < GAME_CONFIG.reactionCooldownMs) return;
+    p.lastReactionAt = now;
+    this.pushEvent({ kind: "reaction", seq: 0, at: now, from: personId, emote });
+  }
+
+  predict(personId: string, turnId: number, call: "survive" | "caught") {
+    const m = this.match;
+    if (!m || !this.people.has(personId)) return;
+    const r = m.round;
+    if ((r.stage !== "opening" && r.stage !== "hot") || r.turnId !== turnId || r.holder === personId) return;
+    if (call !== "survive" && call !== "caught") return;
+    const map = this.predictions.get(turnId) ?? new Map();
+    if (map.has(personId)) return; // one call per possession
+    map.set(personId, call);
+    this.predictions.set(turnId, map);
+    this.broadcast();
+  }
+
+  dispute(personId: string, round: number, seat: string, note: string): boolean {
+    const m = this.match;
+    if (!m) return false;
+    const slot = m.lineups[seat]?.[round];
+    this.log?.write({
+      type: "dispute",
+      room: this.code,
+      at: this.clock.now(),
+      reporter: personId,
+      dataVersion: this.bank.meta.version,
+      round,
+      questionId: slot?.questionId ?? m.questions[round]?.id,
+      playerId: slot?.pick?.playerId ?? null,
+      playerName: slot?.pick?.name ?? null,
+      evidence: slot?.pick?.evidence ?? null,
+      note: String(note ?? "").slice(0, 300),
+    });
+    return true;
+  }
+
+  // ---------------------------------------------------------------- timers
+
+  private schedule() {
+    this.cancelTimer?.();
+    this.cancelTimer = null;
+    const times: number[] = [];
+    const w = this.match?.nextWakeAt();
+    if (w !== null && w !== undefined) times.push(w + 1);
+    if (this.aloneUntil !== null) times.push(this.aloneUntil);
+    if (!times.length) return;
+    const at = Math.min(...times);
+    this.cancelTimer = this.clock.setTimer(at, () => {
+      this.cancelTimer = null;
+      this.tick();
+    });
+  }
+
+  /** Called by timers (and tests). */
+  tick() {
+    const now = this.clock.now();
+    if (this.aloneUntil !== null && now >= this.aloneUntil && this.match) {
+      this.aloneUntil = null;
+      this.handleEngineEvents(this.match.abandon(now));
+      this.log?.write({ type: "match_abandoned", room: this.code, at: now });
+    }
+    this.advance(now, true);
+  }
+
+  private advance(now: number, rebroadcast: boolean) {
+    if (!this.match) return;
+    const events = this.match.advance(now);
+    if (events.length) this.handleEngineEvents(events);
+    if (rebroadcast) {
+      this.schedule();
+      this.broadcast();
+    }
+  }
+
+  private checkAlone(now: number) {
+    const m = this.match;
+    if (!m || m.phase === "results") return;
+    if (m.connectedCount() <= 1) {
+      if (this.aloneUntil === null) {
+        this.aloneUntil = now + (this.config?.aloneGraceMs ?? GAME_CONFIG.aloneGraceMs);
+        this.handleEngineEvents(m.pause(now));
+      }
+    } else if (this.aloneUntil !== null) {
+      this.aloneUntil = null;
+      this.handleEngineEvents(m.resume(now));
+    }
+    this.schedule();
+  }
+
+  // ---------------------------------------------------------------- events
+
+  private handleEngineEvents(events: EngineEvent[]) {
+    const m = this.match!;
+    for (const e of events) {
+      switch (e.type) {
+        case "pass":
+          this.resolvePredictions(e.turnId, "survive");
+          this.pushEvent({ kind: "pass", seq: 0, at: e.at, from: e.from, to: e.to, name: e.name, points: e.points, passType: e.passType, releaseAt: e.releaseAt, catchAt: e.catchAt, replaced: e.replaced });
+          break;
+        case "catch":
+          this.pushEvent({ kind: "catch", seq: 0, at: e.at, holder: e.holder, stage: e.stage });
+          break;
+        case "openingTimeout":
+          this.resolvePredictions(m.round.turnId - 1, "caught");
+          this.pushEvent({ kind: "openingTimeout", seq: 0, at: e.at, seat: e.seat, next: e.next });
+          break;
+        case "hotStart":
+          this.pushEvent({ kind: "hotStart", seq: 0, at: e.at });
+          break;
+        case "finalLap":
+          this.pushEvent({ kind: "finalLap", seq: 0, at: e.at });
+          break;
+        case "buzzer":
+          if (e.reason === "caught") this.resolvePredictions(m.round.turnId - 1, "caught");
+          this.lostPick = e.lostPick;
+          this.pushEvent({ kind: "buzzer", seq: 0, at: e.at, holder: e.holder, lostName: e.lostPick?.name ?? null, reason: e.reason });
+          break;
+        case "roundPreview":
+          this.lostPick = null;
+          this.pushEvent({ kind: "roundPreview", seq: 0, at: e.at, round: e.round, prompt: e.question.prompt });
+          break;
+        case "roundEnd": {
+          this.pushEvent({ kind: "roundEnd", seq: 0, at: e.at, round: e.round });
+          const r = m.round;
+          const openerIdx = r.openerIndex;
+          const pos = (seat: string) => (m.order.indexOf(seat) - openerIdx + m.order.length) % m.order.length;
+          this.log?.write({
+            type: "round_end",
+            room: this.code,
+            at: e.at,
+            round: e.round,
+            questionId: r.question.id,
+            reason: e.reason,
+            seats: m.order.length,
+            durationMs: e.at - r.previewEndsAt,
+            turnsBySeatPosition: Object.fromEntries(m.order.map((s) => [pos(s), r.turnsBySeat[s] ?? 0])),
+            timeoutsBySeatPosition: Object.fromEntries(m.order.map((s) => [pos(s), r.timeoutsBySeat[s] ?? 0])),
+            pointsBySeatPosition: Object.fromEntries(m.order.map((s) => [pos(s), e.banked[s]?.pick?.points ?? 0])),
+            emptyChairs: m.order.filter((s) => !e.banked[s]?.pick).length,
+            takenCount: r.taken.length,
+          });
+          break;
+        }
+        case "matchStart":
+          this.pushEvent({ kind: "matchStart", seq: 0, at: e.at });
+          break;
+        case "matchEnd": {
+          this.matchesPlayed++;
+          const st = m.standings();
+          if (!e.abandoned) for (const s of st) if (s.winner) this.people.get(s.seat)!.wins++;
+          this.pushEvent({ kind: "matchEnd", seq: 0, at: e.at, abandoned: e.abandoned });
+          this.log?.write({ type: "match_end", room: this.code, at: e.at, abandoned: e.abandoned, standings: st.map((s) => ({ total: s.total, filled: s.filled, rank: s.rank, seatIndex: m.order.indexOf(s.seat) })) });
+          break;
+        }
+        case "paused":
+        case "resumed":
+          break;
+      }
+    }
+  }
+
+  private resolvePredictions(turnId: number, outcome: "survive" | "caught") {
+    const map = this.predictions.get(turnId);
+    if (!map) return;
+    for (const [pid, call] of map) {
+      const p = this.people.get(pid);
+      if (!p) continue;
+      p.calls.total++;
+      if (call === outcome) p.calls.right++;
+    }
+    this.predictions.delete(turnId);
+  }
+
+  private pushEvent(e: RoomEvent) {
+    e.seq = ++this.seq;
+    this.transport.event(e);
+  }
+
+  private names(msg: string): string {
+    return msg.replace(/@@([^@]+)@@/g, (_, id) => this.people.get(id)?.nickname ?? "someone");
+  }
+
+  // ---------------------------------------------------------------- views
+
+  broadcast() {
+    this.revision++;
+    for (const p of this.people.values()) if (p.connections > 0) this.transport.snapshot(p.id, this.view(p.id));
+  }
+
+  view(personId: string): RoomView {
+    const m = this.match;
+    const people: PersonView[] = [...this.people.values()]
+      .sort((a, b) => a.joinedAt - b.joinedAt)
+      .map((p) => ({
+        id: p.id,
+        nickname: p.nickname,
+        jerseyColor: p.jerseyColor,
+        jerseyNumber: p.jerseyNumber,
+        avatar: p.avatar,
+        connected: p.connections > 0,
+        seated: p.seated,
+        ready: p.ready,
+        wins: p.wins,
+        calls: { ...p.calls },
+      }));
+    const base = {
+      code: this.code,
+      revision: this.revision,
+      serverNow: this.clock.now(),
+      you: personId,
+      hostId: this.hostId,
+      people,
+      dataVersion: this.bank.meta.version,
+      coverageLabel: this.bank.meta.coverageLabel,
+      matchesPlayed: this.matchesPlayed,
+    };
+    if (!m) return { ...base, phase: "lobby", match: null };
+    const r = m.round;
+    const preds = this.predictions.get(r.turnId);
+    const lineups: Record<string, SlotView[]> = {};
+    const totals: Record<string, number> = {};
+    for (const s of m.order) {
+      lineups[s] = m.lineups[s].filter(Boolean).map((slot) => ({
+        round: slot.round,
+        prompt: m.questions[slot.round].prompt,
+        pick: slot.pick ? pickView(slot.pick) : null,
+      }));
+      totals[s] = m.lineups[s].reduce((a, slot) => a + (slot?.pick?.points ?? 0), 0);
+    }
+    const results = m.phase === "results";
+    return {
+      ...base,
+      phase: m.phase,
+      match: {
+        order: m.order.slice(),
+        round: {
+          index: r.index,
+          total: m.questions.length,
+          prompt: r.question.prompt,
+          definition: r.question.definition,
+          family: r.question.family,
+          stage: r.stage,
+          previewEndsAt: r.previewEndsAt,
+          holder: r.holder,
+          turnId: r.turnId,
+          catchAt: r.catchAt,
+          openingDeadline: r.stage === "opening" ? r.deadline : null,
+          hotStartedAt: r.hotStartedAt,
+          finalLap: m.finalLap,
+          live: Object.fromEntries(m.order.map((s) => [s, r.live[s] ? pickView(r.live[s]!) : null])),
+          out: r.out.slice(),
+          taken: r.taken.map((t) => ({ name: t.name, by: t.by, replaced: t.replaced })),
+          caught: r.caught,
+          lostPick: this.lostPick ? pickView(this.lostPick) : null,
+          endReason: r.endReason,
+          recapEndsAt: r.recapEndsAt,
+          predictions: {
+            survive: preds ? [...preds.values()].filter((c) => c === "survive").length : 0,
+            caught: preds ? [...preds.values()].filter((c) => c === "caught").length : 0,
+            yours: preds?.get(personId) ?? null,
+          },
+        },
+        lineups,
+        totals,
+        standings: results ? m.standings() : null,
+        awards: results ? awards(m) : null,
+        paused: m.pausedAt !== null,
+        aloneUntil: this.aloneUntil,
+        abandoned: m.abandoned,
+      },
+    };
+  }
+
+  isIdle(now: number, maxIdleMs: number) {
+    return this.connectedCount() === 0 && now - this.lastActivity > maxIdleMs;
+  }
+
+  dispose() {
+    this.cancelTimer?.();
+  }
+}
+
+function pickView(p: Pick): PickView {
+  return { playerId: p.playerId, name: p.name, points: p.points, evidence: p.evidence };
+}
+
+function awards(m: Match): Awards {
+  const st = m.standings();
+  let pull: { seat: string; pick: Pick } | null = null;
+  const bestBySeat: Awards["bestBySeat"] = {};
+  for (const s of m.order) {
+    let best: Pick | null = null;
+    for (const slot of m.lineups[s]) {
+      const pk = slot?.pick;
+      if (!pk) continue;
+      if (!best || pk.points > best.points) best = pk;
+      if (!pull || pk.points > pull.pick.points || (pk.points === pull.pick.points && pk.at < pull.pick.at)) pull = { seat: s, pick: pk };
+    }
+    bestBySeat[s] = best ? pickView(best) : null;
+  }
+  return {
+    deepestBag: m.abandoned ? [] : st.filter((x) => x.winner).map((x) => x.seat),
+    pullOfTheGame: pull ? { seat: pull.seat, pick: pickView(pull.pick) } : null,
+    bestBySeat,
+  };
+}

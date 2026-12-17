@@ -181,7 +181,7 @@ export class Match {
       r.holder = seat;
       r.turnId++;
       r.catchAt = catchAt;
-      r.deadline = catchAt + openingTurnMs(this.order.length);
+      r.deadline = catchAt + (this.cfg.openingTurnMsByRoomSize[this.order.length] ?? openingTurnMs(this.order.length));
       r.turnsBySeat[seat] = (r.turnsBySeat[seat] ?? 0) + 1;
       out.push(this.emit({ type: "catch", at: catchAt, round: r.index, turnId: r.turnId, holder: seat, stage: "opening" }));
       return out;
