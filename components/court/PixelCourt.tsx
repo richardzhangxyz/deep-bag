@@ -45,6 +45,7 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [bubbles, setBubbles] = useState<{ id: number; seat: string; emote: string }[]>([]);
   const director = useMemo(() => new Director(), []);
   director.now = now;
   director.reducedMotion = reducedMotion;
@@ -103,6 +104,9 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
             break;
           case "reaction":
             director.seat(e.from).reaction = { emote: e.emote, at: t };
+            // One bubble per person at a time; the newest replaces the last.
+            setBubbles((bs) => [...bs.filter((b) => b.seat !== e.from), { id: e.seq, seat: e.from, emote: e.emote }]);
+            setTimeout(() => setBubbles((bs) => bs.filter((b) => b.id !== e.seq)), 1800);
             break;
           case "joined":
             director.seat(e.person).enteredAt = t;
@@ -384,7 +388,16 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
           const crowded = placed.length > 1 && (placed[1].x - placed[0].x) * scale < 96;
           const i = placed.indexOf(p);
           const lift = crowded && i % 2 === 1 ? 22 : 0;
-          return <SeatTag key={p.id} person={person} view={view} x={p.x * scale} width={L.W * scale} top={(p.y - HEAD_ROOM) * scale - lift} feet={(p.y + 2) * scale + (crowded && i % 2 === 1 ? 16 : 0)} compact={crowded} />;
+          const bubble = bubbles.find((b) => b.seat === p.id);
+          const tagTop = (p.y - HEAD_ROOM) * scale - lift;
+          return [
+            bubble && (
+              <div key={`b${bubble.id}`} className={`px-bubble ${bubble.emote.length <= 2 ? "emoji" : ""}`} style={{ left: Math.min(Math.max(p.x * scale, 50), L.W * scale - 50), top: tagTop - 26 }}>
+                {bubble.emote}
+              </div>
+            ),
+            <SeatTag key={p.id} person={person} view={view} x={p.x * scale} width={L.W * scale} top={(p.y - HEAD_ROOM) * scale - lift} feet={(p.y + 2) * scale + (crowded && i % 2 === 1 ? 16 : 0)} compact={crowded} />,
+          ];
         })}
     </div>
   );

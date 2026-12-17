@@ -1,4 +1,5 @@
 "use client";
+import { PixelAvatar } from "@/components/PixelAvatar";
 import { useState } from "react";
 import type { PersonView, RoomView } from "@/src/shared/protocol";
 import { TierTag } from "./Dock";
@@ -32,7 +33,20 @@ export function Results({
         {m.abandoned ? (
           <h2 style={{ margin: 0 }}>Game ended early. No winner this time.</h2>
         ) : (
-          <h2 style={{ margin: 0 }}>🏆 Deepest Bag: {aw.deepestBag.map(nick).join(" & ")}</h2>
+          <div className="podium">
+            <div className="podium-title">Deepest Bag</div>
+            <div className="podium-row">
+              {aw.deepestBag.map((seat) => {
+                const p = people.get(seat);
+                return p ? (
+                  <div key={seat} className="podium-one">
+                    <PixelAvatar avatar={p.avatar} jersey={p.jerseyColor} number={p.jerseyNumber} crop="full" scale={3} pose="cheer" />
+                    <b>{p.nickname}</b>
+                  </div>
+                ) : null;
+              })}
+            </div>
+          </div>
         )}
         {aw.pullOfTheGame && (
           <div className="award">
@@ -56,7 +70,7 @@ export function Results({
               return (
                 <div key={s.seat} className={`standing ${s.winner ? "winner" : ""}`}>
                   <span className="rank">{s.rank}</span>
-                  <span className="jersey" style={{ background: p?.jerseyColor }}>{p?.jerseyNumber}</span>
+                  {p && <PixelAvatar avatar={p.avatar} jersey={p.jerseyColor} number={p.jerseyNumber} crop="head" scale={2} expr={s.winner ? "happy" : "neutral"} />}
                   <span style={{ flex: 1 }}>
                     <b>{p?.nickname}</b> {p?.wins ? <small>· {p.wins} session win{p.wins > 1 ? "s" : ""}</small> : null}
                     <br />

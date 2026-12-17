@@ -1,4 +1,5 @@
 "use client";
+import { PixelAvatar } from "@/components/PixelAvatar";
 import { useState } from "react";
 import { ProfileEditor } from "@/components/ProfileEditor";
 import type { Profile, RoomView } from "@/src/shared/protocol";
@@ -34,7 +35,8 @@ export function Lobby({
         <div className="people">
           {view.people.map((p) => (
             <div key={p.id} className={`person ${p.connected ? "" : "offline"}`}>
-              <span className="jersey" style={{ background: p.jerseyColor }}>{p.jerseyNumber}</span>
+              <PixelAvatar avatar={p.avatar} jersey={p.jerseyColor} number={p.jerseyNumber} crop="head" scale={2} />
+              <span className="jersey-num" style={{ background: p.jerseyColor }}>{p.jerseyNumber}</span>
               <span className="nick">{p.nickname}{p.id === view.you ? " (you)" : ""}</span>
               <span className="tags">
                 {p.id === view.hostId ? "Host" : ""} {!p.connected ? "· away" : ""} {p.wins ? `· ${p.wins}W` : ""} {!p.seated ? "· watching" : ""}

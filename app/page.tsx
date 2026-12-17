@@ -1,4 +1,5 @@
 "use client";
+import { PixelAvatar } from "@/components/PixelAvatar";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ProfileEditor } from "@/components/ProfileEditor";
@@ -35,7 +36,7 @@ export default function Home() {
           <ProfileEditor value={profile} onChange={setProfile} />
         ) : (
           <button className="card row" style={{ textAlign: "left", border: "1px solid var(--line)" }} onClick={() => setEditing(true)}>
-            <span className="jersey" style={{ background: profile.jerseyColor }}>{profile.jerseyNumber}</span>
+            <PixelAvatar avatar={profile.avatar} jersey={profile.jerseyColor} number={profile.jerseyNumber} crop="bust" scale={2} />
             <span style={{ flex: 1 }}>
               <b>{profile.nickname}</b>
               <br />

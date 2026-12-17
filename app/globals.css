@@ -192,3 +192,63 @@ a { color: var(--accent2); }
 .px-tag.compact .nick { max-width: 50px; padding: 3px 4px 2px; }
 .px-tag.compact .num { padding: 3px 3px 2px; }
 .px-pick.compact { font-size: 8px; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+.px-bubble { position: absolute; transform: translate(-50%, -100%); z-index: 3; pointer-events: none; white-space: nowrap; background: #fff8ec; color: #1a1020; border: 2px solid #1a1020; border-radius: 4px; box-shadow: 0 2px 0 #1a1020; padding: 4px 7px 3px; font-family: var(--font-pixel), monospace; font-size: 11px; font-weight: 700; animation: bubbleIn 1.8s steps(1, end) forwards; }
+.px-bubble.emoji { font-family: var(--font); font-size: 18px; padding: 2px 6px; }
+.px-bubble::after { content: ""; position: absolute; left: 50%; bottom: -8px; margin-left: -4px; border: 4px solid transparent; border-top-color: #1a1020; }
+@keyframes bubbleIn { 0% { transform: translate(-50%, -100%) scale(0.6); } 6% { transform: translate(-50%, -100%) scale(1.15); } 12% { transform: translate(-50%, -100%) scale(1); } 85% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------- Pixel arcade theme (overrides the base look above) ---------- */
+:root {
+  --bg: #15112a; --bg2: #1d1738; --panel: #221b3d; --panel-solid: #221b3d; --line: #3d3266;
+  --text: #fff8ec; --muted: #b9add8; --ink: #0b0716; --radius: 6px;
+}
+.pixel-font, .btn, h1, h2, .label, .round-pill, .tier, .podium-title, .award .t, .room-code, .heat, .status-line .countdown { font-family: var(--font-pixel), monospace; }
+.card { background: var(--panel); border: 2px solid var(--line); border-radius: var(--radius); box-shadow: 0 4px 0 var(--ink); }
+.btn { border-radius: var(--radius); border: 2px solid var(--ink); box-shadow: 0 4px 0 var(--ink); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
+.btn:active { box-shadow: 0 1px 0 var(--ink); transform: translateY(3px); }
+.btn.secondary { background: #3a2f63; color: var(--text); box-shadow: 0 4px 0 var(--ink); }
+.btn.ghost { background: transparent; border: 2px solid var(--line); box-shadow: none; }
+.field, .answer-row input { border-radius: var(--radius); border: 2px solid var(--line); background: #110d22; }
+.answer-row input.armed { border-color: var(--accent); box-shadow: 0 0 0 3px #ff8a2a40; }
+.topbar { background: linear-gradient(#15112af5, #15112a00); }
+.round-pill, .icon-btn { background: #2c2350; border-radius: var(--radius); border: 2px solid var(--line); }
+.round-pill { font-size: 11px; font-weight: 700; padding: 5px 8px; }
+.dock { background: linear-gradient(#15112a00, #15112af5 22%); }
+.home { background: radial-gradient(120% 70% at 50% 0%, #4a2d6b 0%, #231a45 50%, var(--bg) 100%); }
+.home h1 { font-weight: 700; letter-spacing: 0; text-shadow: 0 5px 0 var(--ink); }
+.home h1 span { color: var(--accent2); }
+.person, .lineup, .standing, .award, .livepick, .slot { border-radius: var(--radius); }
+.person { background: #1a1531; border: 2px solid var(--line); gap: 8px; padding: 6px 10px; }
+.jersey-num { font-family: var(--font-pixel), monospace; font-size: 11px; font-weight: 700; color: #fff; padding: 3px 5px; border-radius: 3px; border: 2px solid var(--ink); text-shadow: 0 1px 0 #0008; }
+.pixel-avatar { image-rendering: pixelated; image-rendering: crisp-edges; flex: 0 0 auto; display: block; }
+.avatar-btn { border: 2px solid var(--line); border-radius: var(--radius); background: #1a1531; padding: 6px 2px 8px; font-family: var(--font-pixel), monospace; font-size: 10px; text-transform: uppercase; }
+.avatar-btn[aria-pressed="true"] { border-color: var(--accent2); background: #2c2350; box-shadow: 0 3px 0 var(--ink); }
+.swatch { border-radius: 4px; border: 2px solid var(--ink); }
+.swatch[aria-pressed="true"] { outline: 3px solid #fff; outline-offset: 1px; }
+.lineup { background: #1a1531; border: 2px solid var(--line); }
+.slot { background: #2a2250; border: 2px solid #3d3266; }
+.slot.best { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2) inset; }
+.slot.new { border-color: var(--accent2); }
+.standing { background: #1a1531; border: 2px solid var(--line); }
+.standing .rank { font-family: var(--font-pixel), monospace; font-size: 16px; }
+.standing.winner { background: linear-gradient(90deg, #4a3a10, #1a1531); border-color: var(--accent2); }
+.award { background: #2a2250; border: 2px solid var(--line); }
+.livepick { background: #110d22; border: 2px solid var(--line); }
+.sheet { background: var(--panel-solid); border: 2px solid var(--line); border-top-left-radius: 10px; border-top-right-radius: 10px; box-shadow: 0 -4px 0 var(--ink); }
+.sheet h2 { font-size: 17px; line-height: 1.25; }
+.tier { border-radius: 3px; border: 2px solid var(--ink); font-size: 9px; font-weight: 700; padding: 2px 5px; }
+.reactions button, .predict button { border-radius: var(--radius); border: 2px solid var(--line); background: #1a1531; }
+.ticker .item { background: #0b0716d9; border: 2px solid var(--line); border-radius: 4px; }
+.preview-card { border: 3px solid var(--ink); background: #fff8ec; color: #1a1020; box-shadow: 0 6px 0 var(--ink); }
+.preview-card .rule { color: #b4410f; }
+.preview-card [style*="var(--muted)"] { color: #6b5a8e !important; }
+.podium { text-align: center; display: grid; gap: 6px; padding: 4px 0 2px; }
+.podium-title { color: var(--accent2); font-size: 22px; font-weight: 700; text-shadow: 0 3px 0 var(--ink); }
+.podium-row { display: flex; justify-content: center; gap: 18px; align-items: flex-end; }
+.podium-one { display: grid; justify-items: center; gap: 2px; }
+.podium-one b { font-family: var(--font-pixel), monospace; font-size: 12px; }
+/* Silkscreen bold is very wide; regular weight reads better at UI sizes. */
+.btn, .label, .round-pill, .tier, .heat, .award .t, .avatar-btn, .px-bubble, .jersey-num, .px-tag .num, .banner .big { font-weight: 400; letter-spacing: 0.02em; }
+.btn { font-size: 15px; }
+.btn.small { font-size: 12px; }
+h2, .sheet h2 { font-weight: 400; letter-spacing: 0.02em; }

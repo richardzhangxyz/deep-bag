@@ -116,7 +116,6 @@ function RoomScreen({
   const seated = !!m?.order.includes(me);
   const [banner, setBanner] = useState<Banner | null>(null);
   const [ticker, setTicker] = useState<{ id: number; text: string; who: string }[]>([]);
-  const [emotes, setEmotes] = useState<{ id: number; from: string; emote: string; x: number }[]>([]);
   const [showTaken, setShowTaken] = useState(false);
   const [showDef, setShowDef] = useState(false);
   const [skipRecapRound, setSkipRecapRound] = useState<number | null>(null);
@@ -168,12 +167,9 @@ function RoomScreen({
         case "roundPreview":
           sfx.pop();
           break;
-        case "reaction": {
-          const x = 15 + Math.random() * 70;
-          setEmotes((es) => [...es.slice(-8), { id: e.seq, from: nick(e.from), emote: e.emote, x }]);
-          setTimeout(() => setEmotes((es) => es.filter((z) => z.id !== e.seq)), 1700);
+        case "reaction":
+          sfx.pop();
           break;
-        }
         case "matchEnd":
           sfx.cheer();
           break;
@@ -261,11 +257,6 @@ function RoomScreen({
             {banner.sub && <div className="sub">{banner.sub}</div>}
           </div>
         )}
-        {emotes.map((e) => (
-          <div key={e.id} className="emote-float" style={{ left: `${e.x}%`, bottom: "8%" }}>
-            {e.emote} <small style={{ fontSize: 11 }}>{e.from}</small>
-          </div>
-        ))}
         {preview && r && (
           <div className="overlay center" style={{ background: "#0007" }}>
             <div className="card preview-card">

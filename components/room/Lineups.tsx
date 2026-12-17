@@ -1,4 +1,5 @@
 "use client";
+import { PixelAvatar } from "@/components/PixelAvatar";
 import { useState } from "react";
 import type { PersonView, RoomView, SlotView } from "@/src/shared/protocol";
 import { TierTag } from "./Dock";
@@ -29,7 +30,7 @@ export function Lineups({
         return (
           <div className="lineup" key={seat}>
             <header>
-              <span className="jersey" style={{ background: p?.jerseyColor }}>{p?.jerseyNumber}</span>
+              {p && <PixelAvatar avatar={p.avatar} jersey={p.jerseyColor} number={p.jerseyNumber} crop="head" scale={2} />}
               <span className="nick">{p?.nickname}{seat === view.you ? " (you)" : ""}</span>
               <span className="pts banked">{m.totals[seat] ?? 0}</span>
             </header>

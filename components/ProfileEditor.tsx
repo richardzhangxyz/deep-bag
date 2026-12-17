@@ -1,4 +1,5 @@
 "use client";
+import { PixelAvatar } from "@/components/PixelAvatar";
 import { AVATARS, JERSEY_COLORS, type AvatarId, type Profile } from "@/src/shared/protocol";
 
 export const AVATAR_LOOK: Record<AvatarId, { emoji: string; label: string; skin: string; hair: string }> = {
@@ -63,7 +64,7 @@ export function ProfileEditor({ value, onChange }: { value: Profile; onChange: (
         <div className="avatars" role="group" aria-label="Avatar">
           {AVATARS.map((a) => (
             <button key={a} type="button" className="avatar-btn" aria-pressed={value.avatar === a} onClick={() => onChange({ ...value, avatar: a })}>
-              <span className="avatar-face" style={{ background: AVATAR_LOOK[a].skin }}>{AVATAR_LOOK[a].emoji}</span>
+              <PixelAvatar avatar={a} jersey={value.jerseyColor} number={value.jerseyNumber} crop="bust" scale={2} expr={value.avatar === a ? "happy" : "neutral"} />
               {AVATAR_LOOK[a].label}
             </button>
           ))}
