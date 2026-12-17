@@ -3,7 +3,7 @@ import type { Bank } from "../data/bank";
 import type { ClientToServer, ServerToClient } from "../shared/protocol";
 import { Room, realClock, type Clock } from "./room";
 import type { GameLog } from "./log";
-import type { GAME_CONFIG } from "../shared/config";
+import type { GameConfig } from "../shared/config";
 
 const CODE_ALPHABET = "BCDFGHJKLMNPQRSTVWXZ"; // no vowels: no accidental words, no 0/O confusion
 const ROOM_IDLE_MS = 2 * 60 * 60 * 1000;
@@ -20,7 +20,7 @@ export class RoomRegistry {
     private bank: Bank,
     private log?: GameLog,
     private clock: Clock = realClock,
-    private config?: Partial<typeof GAME_CONFIG>,
+    private config?: Partial<GameConfig>,
   ) {
     setInterval(() => this.sweep(), 10 * 60 * 1000).unref();
   }

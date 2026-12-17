@@ -1,0 +1,85 @@
+"use client";
+import { useState } from "react";
+import type { PersonView, RoomView } from "@/src/shared/protocol";
+import { TierTag } from "./Dock";
+import { Lineups } from "./Lineups";
+import type { Nick } from "./RoomClient";
+
+export function Results({
+  view,
+  nick,
+  people,
+  onReady,
+  onStart,
+  onDispute,
+}: {
+  view: RoomView;
+  nick: Nick;
+  people: Map<string, PersonView>;
+  onReady: (ready: boolean) => void;
+  onStart: () => Promise<{ ok: boolean; error?: string }>;
+  onDispute: (round: number, seat: string, note: string) => Promise<boolean>;
+}) {
+  const m = view.match!;
+  const me = view.people.find((p) => p.id === view.you);
+  const readyCount = view.people.filter((p) => p.connected && p.ready).length;
+  const isHost = view.hostId === view.you;
+  const [tab, setTab] = useState<"standings" | "fives">("standings");
+  const aw = m.awards!;
+  return (
+    <footer className="dock" style={{ maxHeight: "70dvh", overflowY: "auto" }}>
+      <div className="card" style={{ display: "grid", gap: 10 }}>
+        {m.abandoned ? (
+          <h2 style={{ margin: 0 }}>Game ended early. No winner this time.</h2>
+        ) : (
+          <h2 style={{ margin: 0 }}>🏆 Deepest Bag: {aw.deepestBag.map(nick).join(" & ")}</h2>
+        )}
+        {aw.pullOfTheGame && (
+          <div className="award">
+            <div className="t">Pull of the game</div>
+            <div className="row" style={{ gap: 6 }}>
+              <b>{aw.pullOfTheGame.pick.name}</b> <TierTag points={aw.pullOfTheGame.pick.points} />
+              <span className="pts banked">{aw.pullOfTheGame.pick.points}</span> · {nick(aw.pullOfTheGame.seat)}
+            </div>
+            <div className="evidence">{aw.pullOfTheGame.pick.evidence}</div>
+          </div>
+        )}
+        <div className="row" role="tablist">
+          <button className={`btn small ${tab === "standings" ? "" : "ghost"}`} role="tab" aria-selected={tab === "standings"} onClick={() => setTab("standings")}>Standings</button>
+          <button className={`btn small ${tab === "fives" ? "" : "ghost"}`} role="tab" aria-selected={tab === "fives"} onClick={() => setTab("fives")}>Starting fives</button>
+        </div>
+        {tab === "standings" ? (
+          <div>
+            {m.standings!.map((s) => {
+              const p = people.get(s.seat);
+              const best = aw.bestBySeat[s.seat];
+              return (
+                <div key={s.seat} className={`standing ${s.winner ? "winner" : ""}`}>
+                  <span className="rank">{s.rank}</span>
+                  <span className="jersey" style={{ background: p?.jerseyColor }}>{p?.jerseyNumber}</span>
+                  <span style={{ flex: 1 }}>
+                    <b>{p?.nickname}</b> {p?.wins ? <small>· {p.wins} session win{p.wins > 1 ? "s" : ""}</small> : null}
+                    <br />
+                    <small className="evidence">
+                      {s.filled}/5 filled{best ? ` · best pull: ${best.name} (${best.points})` : ""}
+                      {p && p.calls.total ? ` · calls ${p.calls.right}/${p.calls.total}` : ""}
+                    </small>
+                  </span>
+                  <span className="pts banked" style={{ fontSize: 22 }}>{s.total}</span>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <Lineups view={view} people={people} bestBySeat={aw.bestBySeat} onDispute={onDispute} />
+        )}
+      </div>
+      <button className="btn" onClick={() => onReady(!me?.ready)}>
+        {me?.ready ? `Ready! Waiting on friends (${readyCount}/${view.people.filter((p) => p.connected).length})` : "Run It Back"}
+      </button>
+      {isHost && readyCount >= 2 && readyCount < view.people.filter((p) => p.connected).length && (
+        <button className="btn secondary" onClick={() => void onStart()}>Start now with {readyCount}</button>
+      )}
+    </footer>
+  );
+}

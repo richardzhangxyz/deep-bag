@@ -1,4 +1,4 @@
-import { GAME_CONFIG, openingTurnMs } from "../shared/config";
+import { GAME_CONFIG, openingTurnMs, type GameConfig } from "../shared/config";
 import { tierFor } from "../shared/passes";
 import type { Bank, IndexQuestion } from "../data/bank";
 import type { EngineEvent, Phase, Pick, QuestionRef, RoundEndReason, RoundState, Slot, Standing, SubmitResult } from "./types";
@@ -12,7 +12,7 @@ export interface MatchOptions {
   bank: Bank;
   rng: Rng;
   now: number;
-  config?: Partial<typeof GAME_CONFIG>;
+  config?: Partial<GameConfig>;
   /** Skip shuffling (tests / reproductions). */
   fixedOrder?: boolean;
 }
@@ -35,7 +35,7 @@ export function shuffle<T>(arr: T[], rng: Rng): T[] {
 export class Match {
   readonly order: string[];
   readonly questions: IndexQuestion[];
-  readonly cfg: typeof GAME_CONFIG;
+  readonly cfg: GameConfig;
   private bank: Bank;
   private rng: Rng;
   phase: Phase = "preview";

@@ -3,7 +3,7 @@ import type { Bank } from "../data/bank";
 import { dealDeck } from "../data/deck";
 import { Match, type Rng } from "../engine/match";
 import type { EngineEvent, Pick } from "../engine/types";
-import { GAME_CONFIG } from "../shared/config";
+import { GAME_CONFIG, type GameConfig } from "../shared/config";
 import {
   EMOTES,
   sanitizeProfile,
@@ -74,7 +74,7 @@ export class Room {
     private clock: Clock = realClock,
     private rng: Rng = Math.random,
     private log?: GameLog,
-    private config?: Partial<typeof GAME_CONFIG>,
+    private config?: Partial<GameConfig>,
   ) {
     this.code = code;
     this.lastActivity = clock.now();

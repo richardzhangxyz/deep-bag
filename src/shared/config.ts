@@ -2,7 +2,26 @@
  * Tunable playtest defaults. Keep every gameplay timing knob here.
  * All durations are milliseconds unless the name says otherwise.
  */
-export const GAME_CONFIG = {
+export interface GameConfig {
+  minPlayers: number;
+  maxPlayers: number;
+  rounds: number;
+  promptPreviewMs: number;
+  openingTurnMsByRoomSize: Record<number, number>;
+  hotBallMinMs: number;
+  hotBallMaxMs: number;
+  minTurnMs: number;
+  passWindowMs: number;
+  maxExtraLaps: number;
+  recapRevealMs: number;
+  recapReactMs: number;
+  aloneGraceMs: number;
+  reactionCooldownMs: number;
+  minPoolFor: (n: number) => number;
+  minRecognizableFor: (n: number) => number;
+}
+
+export const GAME_CONFIG: GameConfig = {
   minPlayers: 2,
   maxPlayers: 8,
   rounds: 5,
@@ -12,7 +31,7 @@ export const GAME_CONFIG = {
    * Opening lap: each seat gets this long to make one pass. Scaled to room size so an
    * 8-person opening lap doesn't drag (coordinator rule default; tune with real groups).
    */
-  openingTurnMsByRoomSize: { 2: 10000, 3: 10000, 4: 10000, 5: 9000, 6: 8000, 7: 7000, 8: 7000 } as Record<number, number>,
+  openingTurnMsByRoomSize: { 2: 10000, 3: 10000, 4: 10000, 5: 9000, 6: 8000, 7: 7000, 8: 7000 },
   /** Hidden hot-ball timer, sampled uniformly once per round after the opening lap. */
   hotBallMinMs: 35000,
   hotBallMaxMs: 55000,
@@ -32,7 +51,7 @@ export const GAME_CONFIG = {
   /** Answer bank depth requirements for a room of N. */
   minPoolFor: (n: number) => Math.max(18, 4 * n),
   minRecognizableFor: (n: number) => 2 * n,
-} as const;
+};
 
 export function openingTurnMs(roomSize: number): number {
   const clamped = Math.min(GAME_CONFIG.maxPlayers, Math.max(GAME_CONFIG.minPlayers, roomSize));
