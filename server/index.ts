@@ -34,7 +34,13 @@ async function main() {
     pingInterval: 10000,
     pingTimeout: 8000,
   });
-  const registry = new RoomRegistry(io, bank, fileLog());
+  // DEEPBAG_TIMING=fast shortens every clock for local UI testing. Never use it in production.
+  const fast = process.env.DEEPBAG_TIMING === "fast";
+  const config = fast
+    ? { openingTurnMsByRoomSize: { 2: 6000, 3: 6000, 4: 6000, 5: 6000, 6: 6000, 7: 6000, 8: 6000 }, hotBallMinMs: 8000, hotBallMaxMs: 12000, recapReactMs: 3000 }
+    : undefined;
+  if (fast) console.log("DEEPBAG_TIMING=fast: shortened clocks for testing");
+  const registry = new RoomRegistry(io, bank, fileLog(), undefined, config);
   attachSockets(io, registry);
   httpServer.listen(port, host, () => {
     console.log(`Deep Bag ready on http://localhost:${port} (${dev ? "dev" : "production"})`);

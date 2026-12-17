@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ProfileEditor } from "@/components/ProfileEditor";
 import { Court2D } from "@/components/court/Court2D";
@@ -87,7 +88,7 @@ export default function RoomClient({ code }: { code: string }) {
         </h1>
         <div className="card stack" style={{ textAlign: "center" }}>
           <p>{room.error}</p>
-          <a className="btn" href="/">Back home</a>
+          <Link className="btn" href="/">Back home</Link>
         </div>
       </main>
     );

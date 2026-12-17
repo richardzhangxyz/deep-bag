@@ -12,7 +12,7 @@ export function courtSeats(view: RoomView): string[] {
  */
 export function seatLayout(n: number): { x: number; z: number; angle: number }[] {
   const out: { x: number; z: number; angle: number }[] = [];
-  const radius = n <= 3 ? 3.2 : n <= 5 ? 3.8 : 4.4;
+  const radius = n <= 3 ? 2.6 : n <= 5 ? 3.4 : 4.1;
   const spread = n <= 2 ? Math.PI * 0.55 : n <= 4 ? Math.PI * 0.8 : Math.PI * 0.95;
   for (let i = 0; i < n; i++) {
     const f = n === 1 ? 0.5 : i / (n - 1);
