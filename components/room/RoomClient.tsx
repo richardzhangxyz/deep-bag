@@ -136,7 +136,7 @@ function RoomScreen({
         case "pass": {
           const tier = tierFor(e.points);
           setTicker((tk) => [...tk.slice(-3), { id: e.seq, text: e.name, who: nick(e.from) }]);
-          setTimeout(() => setTicker((tk) => tk.filter((x) => x.id !== e.seq)), 6000);
+          setTimeout(() => setTicker((tk) => tk.filter((x) => x.id !== e.seq)), 12000);
           flash({ big: e.name, sub: `${nick(e.from)} · ${e.points} pts · ${PASS_LABEL[e.passType]}` });
           if (tier.label === "Legendary") sfx.legendary();
           else sfx.accept();

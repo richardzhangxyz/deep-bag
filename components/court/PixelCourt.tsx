@@ -45,6 +45,7 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [bubbles, setBubbles] = useState<{ id: number; seat: string; emote: string }[]>([]);
   const director = useMemo(() => new Director(), []);
   director.now = now;
@@ -79,6 +80,8 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
         const t = now();
         switch (e.kind) {
           case "pass":
+            setFresh((f) => new Set(f).add(e.from));
+            setTimeout(() => setFresh((f) => { const n = new Set(f); n.delete(e.from); return n; }), 5000);
             director.seat(e.from).pass = { type: e.passType, release: e.releaseAt, catchAt: e.catchAt, to: e.to };
             if (e.to) {
               director.seat(e.to).receive = { from: e.from, release: e.releaseAt, catchAt: e.catchAt };
@@ -179,6 +182,34 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
           phase = (walkT * 5) % 1;
           facing = -1;
           expr = "happy";
+        }
+
+        // Waiting for the ball: everyone still in gets in a stance and tracks the holder; whoever
+        // is next asks for it. In the lobby, people fidget and wave now and then.
+        if (pose === "idle" && inPlay && !out && !isHolder) {
+          const flightTo = flight && t < flight.catchAt ? flight.to : null;
+          facing = faceTo(flightTo ?? rd!.holder);
+          if (next === seat.id) {
+            pose = "callBall";
+            phase = ((t / 1000) * 2.2) % 1;
+            expr = "focus";
+          } else {
+            pose = "ready";
+            phase = ((t / 1000) * 0.9 + seat.x * 0.05) % 1;
+            lift = !reduced && Math.floor(t / 280 + seat.x) % 2 === 0 ? 1 : 0;
+            expr = heat >= 4 ? "shock" : "neutral";
+          }
+        } else if (pose === "idle" && !inPlay && v.phase === "lobby" && !reduced) {
+          const cyc = (t / 1000 + seat.x * 0.53) % 9;
+          if (cyc < 1.1) {
+            pose = "wave";
+            phase = cyc / 1.1;
+            expr = "happy";
+          } else if (cyc > 4.5 && cyc < 5.3) {
+            pose = "ready";
+            lift = Math.round(Math.abs(Math.sin((cyc - 4.5) * Math.PI * 2.5)) * 3);
+            expr = "happy";
+          }
         }
 
         if (isHolder && !s.receive && !s.pass) {
@@ -396,22 +427,24 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
                 {bubble.emote}
               </div>
             ),
-            <SeatTag key={p.id} person={person} view={view} x={p.x * scale} width={L.W * scale} top={(p.y - HEAD_ROOM) * scale - lift} feet={(p.y + 2) * scale + (crowded && i % 2 === 1 ? 16 : 0)} compact={crowded} />,
+            <SeatTag key={p.id} person={person} view={view} x={p.x * scale} width={L.W * scale} top={(p.y - HEAD_ROOM) * scale - lift} feet={(p.y + 2) * scale + (crowded && i % 2 === 1 ? 16 : 0)} compact={crowded} fresh={fresh.has(p.id)} />,
           ];
         })}
     </div>
   );
 }
 
-function SeatTag({ person, view, x, width, top, feet, compact }: { person: PersonView; view: RoomView; x: number; width: number; top: number; feet: number; compact: boolean }) {
+function SeatTag({ person, view, x, width, top, feet, compact, fresh }: { person: PersonView; view: RoomView; x: number; width: number; top: number; feet: number; compact: boolean; fresh: boolean }) {
   const r = view.match?.round;
   const id = person.id;
   const isHolder = r?.holder === id && (r.stage === "opening" || r.stage === "hot");
   const out = !!r && (r.out.includes(id) || r.caught === id);
   const live = r?.live[id];
-  // Show a pick under the feet only for the ball holder (it is at stake) and the empty chairs, so
-  // a full court stays readable. Everyone's live pick is still in the ticker and the taken list.
-  const showPick = out || (isHolder && !!live);
+  // Everyone's live pick stays under their feet for the whole round. A pick that was just made is
+  // highlighted; on a crowded phone court older picks shorten to the surname.
+  const showPick = out || !!live;
+  const surname = live ? live.name.split(" ").slice(1).join(" ") || live.name : "";
+  const label = live ? `${compact && !fresh && !isHolder ? surname : live.name} · ${live.points}${tierFor(live.points).label === "Legendary" ? " ★" : ""}` : "";
   // Keep tags inside the stage: anchor edge tags to the side instead of the center.
   const edge = x < 60 ? "left" : x > width - 60 ? "right" : "mid";
   const pos = (y: number) => (edge === "left" ? { left: 4, top: y, transform: "translateY(-100%)" } : edge === "right" ? { right: 4, top: y, transform: "translateY(-100%)" } : { left: x, top: y });
@@ -426,8 +459,8 @@ function SeatTag({ person, view, x, width, top, feet, compact }: { person: Perso
         </span>
       </div>
       {r && view.phase !== "results" && showPick && (
-        <div className={`px-pick ${out ? "out" : ""} ${compact ? "compact" : ""}`} style={posBelow(feet)}>
-          {out ? "empty chair" : `${live!.name} · ${live!.points}${tierFor(live!.points).label === "Legendary" ? " ★" : ""}`}
+        <div className={`px-pick ${out ? "out" : ""} ${compact ? "compact" : ""} ${fresh ? "fresh" : ""}`} style={posBelow(feet)}>
+          {out ? "empty chair" : label}
         </div>
       )}
       {!person.connected && (

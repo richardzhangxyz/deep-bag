@@ -108,6 +108,18 @@ export class Bank {
     map.set(key, set);
   }
 
+  /**
+   * Every covered player's name, most prominent first, for typeahead. This is the whole
+   * directory, not any prompt's answers, so it gives nothing away.
+   */
+  directoryNames(): string[] {
+    const seen = new Set<string>();
+    return [...this.players.values()]
+      .sort((a, b) => b.prom - a.prom)
+      .map((p) => p.name)
+      .filter((n) => (seen.has(n) ? false : (seen.add(n), true)));
+  }
+
   player(id: string): IndexPlayer | undefined {
     return this.players.get(id);
   }

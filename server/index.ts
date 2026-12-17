@@ -20,7 +20,13 @@ async function main() {
   const handle = app.getRequestHandler();
   await app.prepare();
 
+  const namesBody = JSON.stringify({ version: bank.meta.version, names: bank.directoryNames() });
   const httpServer = createServer((req, res) => {
+    if (req.url === "/api/names") {
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "public, max-age=3600" });
+      res.end(namesBody);
+      return;
+    }
     if (req.url === "/healthz") {
       res.writeHead(200, { "content-type": "text/plain" });
       res.end("ok");

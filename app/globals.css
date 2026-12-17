@@ -253,3 +253,9 @@ a { color: var(--accent2); }
 .btn.small { font-size: 12px; }
 h2, .sheet h2 { font-weight: 400; letter-spacing: 0.02em; }
 .bot-x { min-height: 30px; padding: 4px 10px; }
+.typeahead { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-bottom: -2px; }
+.typeahead .chip { flex: 0 0 auto; border: 2px solid var(--line); background: #1a1531; color: var(--text); border-radius: var(--radius); padding: 7px 10px; font-weight: 800; font-size: 14px; white-space: nowrap; }
+.typeahead .chip.go { border-color: var(--accent); background: #3a2414; }
+.typeahead .chip:active { transform: translateY(1px); }
+.px-pick.fresh { background: #ffd166; color: #1a1020; border: 2px solid #1a1020; font-weight: 700; z-index: 2; animation: freshIn 0.3s steps(3); }
+@keyframes freshIn { from { opacity: 0; } to { opacity: 1; } }

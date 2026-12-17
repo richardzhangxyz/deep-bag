@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { matchNames, useDirectory } from "@/lib/names";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { sfx } from "@/lib/sound";
 import type { RoomApi } from "@/lib/useRoom";
 import { tierFor } from "@/src/shared/passes";
@@ -42,6 +43,9 @@ export function Dock({
   const caught = isHolder && t >= r.catchAt;
   const out = r.out.includes(me);
   const lastTurn = useRef(r.turnId);
+  const directory = useDirectory();
+  const used = useMemo(() => new Set([...r.taken.map((x) => x.name), ...(view.match!.lineups[me] ?? []).map((s) => s.pick?.name ?? "")]), [r.taken, view.match, me]);
+  const matches = useMemo(() => (out ? [] : matchNames(directory, text, 4, used)), [directory, text, used, out]);
 
   useEffect(() => {
     if (lastTurn.current !== r.turnId) {
@@ -55,9 +59,9 @@ export function Dock({
     }
   }, [r.turnId, isHolder]);
 
-  const send = async (confirmId?: string) => {
+  const send = async (confirmId?: string, override?: string) => {
     if (!caught || busy) return;
-    const value = text.trim();
+    const value = (override ?? text).trim();
     if (!value && !confirmId) return;
     setBusy(true);
     const a = await room.submit(value, confirmId);
@@ -124,6 +128,27 @@ export function Dock({
               </span>
             )}
           </div>
+          {matches.length > 0 && (
+            <div className="typeahead" role="listbox" aria-label="Matching players">
+              {matches.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  role="option"
+                  aria-selected={false}
+                  className={`chip ${caught ? "go" : ""}`}
+                  onClick={() => {
+                    setText(n);
+                    if (caught) void send(undefined, n);
+                    else inputRef.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  {n}
+                  {caught && <span aria-hidden> ➜</span>}
+                </button>
+              ))}
+            </div>
+          )}
           <form
             className="answer-row"
             onSubmit={(e) => {

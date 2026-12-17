@@ -27,7 +27,9 @@ export type PoseName =
   | "facepalm"
   | "shrug"
   | "laughing"
-  | "wave";
+  | "wave"
+  | "ready"
+  | "callBall";
 
 export interface Look {
   skin: string;
@@ -131,7 +133,7 @@ export function drawPlayer(c: Ctx, s: PlayerSpec): { hand: [number, number]; bal
   const skin = look.skin;
   const skinDark = shade(skin, -0.22);
   const f = s.facing;
-  const crouch = s.pose === "absorb" || s.pose === "windup" || s.pose === "behindWind" || s.pose === "receive" ? 1 : 0;
+  const crouch = s.pose === "absorb" || s.pose === "windup" || s.pose === "behindWind" || s.pose === "receive" || s.pose === "ready" ? 1 : 0;
   const y0 = -s.lift + crouch; // feet baseline (0 = floor)
   const walk = s.pose === "walk" ? Math.sin(s.phase * Math.PI * 2) : 0;
 
@@ -246,6 +248,20 @@ export function drawPlayer(c: Ctx, s: PlayerSpec): { hand: [number, number]; bal
       hl = [-10, top + 1];
       hr = [10, top + 1];
       break;
+    case "ready": {
+      // Athletic stance: hands out at the hips, palms ready, a little sway.
+      const sway = Math.round(Math.sin(s.phase * Math.PI * 2));
+      hl = [-9, top + 7 + sway];
+      hr = [9, top + 7 - sway];
+      break;
+    }
+    case "callBall": {
+      // Next up: one hand high asking for it, the other ready.
+      const k = Math.round(Math.sin(s.phase * Math.PI * 2) * 2);
+      hr = [8 + k, top - 9];
+      hl = [-8, top + 6];
+      break;
+    }
     case "laughing":
       hl = [-4, top + 8];
       hr = [4, top + 8];
