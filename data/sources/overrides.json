@@ -1,0 +1,14 @@
+{
+  "_comment": "Versioned, documented manual adjustments. Every entry needs a reason.",
+  "honorNameMap": {
+    "Dino Rađa": "__resolve__:Dino Radja"
+  },
+  "prominence": {
+    "Cooper Flagg": {
+      "value": 0.9,
+      "reason": "2025 No. 1 pick with a high-profile rookie season; rookie minutes understate how well known he is."
+    }
+  },
+  "disabledQuestions": {},
+  "questionFlags": {}
+}
