@@ -3,7 +3,6 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ProfileEditor } from "@/components/ProfileEditor";
-import { Court2D } from "@/components/court/Court2D";
 import { setMuted, sfx, unlockAudio } from "@/lib/sound";
 import { defaultProfile, loadProfile, loadSettings, saveProfile, saveSettings, type Settings } from "@/lib/storage";
 import { HEAT_LABEL, heatLevel, useNow } from "@/lib/useNow";
@@ -16,16 +15,7 @@ import { Recap } from "./Recap";
 import { Results } from "./Results";
 import { TakenDrawer } from "./TakenDrawer";
 
-const Court3D = dynamic(() => import("@/components/court/Court3D"), { ssr: false, loading: () => null });
-
-function hasWebGL(): boolean {
-  try {
-    const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
+const PixelCourt = dynamic(() => import("@/components/court/PixelCourt"), { ssr: false, loading: () => null });
 
 export interface Banner {
   id: number;
@@ -37,7 +27,6 @@ export default function RoomClient({ code }: { code: string }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [draft, setDraft] = useState<Profile | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [webgl, setWebgl] = useState(true);
 
   useEffect(() => {
     const p = loadProfile();
@@ -46,7 +35,6 @@ export default function RoomClient({ code }: { code: string }) {
     const s = loadSettings();
     setSettings(s);
     setMuted(s.muted);
-    setWebgl(hasWebGL());
   }, []);
 
   const onCreated = useCallback((c: string) => window.history.replaceState(null, "", `/r/${c}`), []);
@@ -102,21 +90,19 @@ export default function RoomClient({ code }: { code: string }) {
     );
   }
 
-  return <RoomScreen room={room} settings={settings} setSettings={setSettings} webgl={webgl} profile={profile} setProfile={setProfile} />;
+  return <RoomScreen room={room} settings={settings} setSettings={setSettings} profile={profile} setProfile={setProfile} />;
 }
 
 function RoomScreen({
   room,
   settings,
   setSettings,
-  webgl,
   profile,
   setProfile,
 }: {
   room: ReturnType<typeof useRoom>;
   settings: Settings;
   setSettings: (s: Settings) => void;
-  webgl: boolean;
   profile: Profile;
   setProfile: (p: Profile) => void;
 }) {
@@ -223,7 +209,6 @@ function RoomScreen({
     }
   };
 
-  const stageMode = settings.lowGraphics || !webgl ? "2d" : "3d";
   const inRecap = view.phase === "recap" && r && skipRecapRound !== r.index;
   const preview = r?.stage === "preview" && view.phase === "preview";
 
@@ -255,7 +240,6 @@ function RoomScreen({
         {showMenu && (
           <div className="card" style={{ position: "absolute", right: 12, top: "100%", zIndex: 20, display: "grid", gap: 8, minWidth: 220 }}>
             <label className="row"><input type="checkbox" checked={settings.reducedMotion} onChange={() => toggle("reducedMotion")} /> Reduced motion</label>
-            <label className="row"><input type="checkbox" checked={settings.lowGraphics || !webgl} disabled={!webgl} onChange={() => toggle("lowGraphics")} /> Lightweight 2D court</label>
             <button className="btn small secondary" onClick={invite}>Invite friends</button>
             <small style={{ color: "var(--muted)" }}>Data v{view.dataVersion} · {view.coverageLabel}. Points are an estimated Deep Bag score, not crowd data.</small>
           </div>
@@ -263,11 +247,7 @@ function RoomScreen({
       </header>
 
       <section className="stage" aria-label="Court">
-        {stageMode === "3d" ? (
-          <Court3D view={view} now={room.now} onEvent={room.onEvent} reducedMotion={settings.reducedMotion} onWebglFail={() => toggle("lowGraphics")} />
-        ) : (
-          <Court2D view={view} now={room.now} onEvent={room.onEvent} />
-        )}
+        <PixelCourt view={view} now={room.now} onEvent={room.onEvent} reducedMotion={settings.reducedMotion} />
         <div className="ticker" aria-live="polite">
           {ticker.map((x) => (
             <div className="item" key={x.id}>

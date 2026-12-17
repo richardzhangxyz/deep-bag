@@ -1,5 +1,4 @@
 "use client";
-import type * as THREE from "three";
 import type { PassType } from "@/src/shared/passes";
 
 /** Time (ms) the passer winds up with the ball still in hand, inside the fixed pass window. */
@@ -14,17 +13,9 @@ export interface SeatAnim {
   timeoutAt?: number;
 }
 
-export interface Rig {
-  root: THREE.Object3D;
-  rightHand: THREE.Object3D;
-  leftHand: THREE.Object3D;
-  chest: THREE.Object3D;
-}
-
 /** Shared, mutable animation state read every frame (no React re-renders per frame). */
 export class Director {
   seats = new Map<string, SeatAnim>();
-  rigs = new Map<string, Rig>();
   holder: string | null = null;
   stage: string = "lobby";
   heat = 0;
