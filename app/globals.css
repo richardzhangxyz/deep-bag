@@ -252,3 +252,4 @@ a { color: var(--accent2); }
 .btn { font-size: 15px; }
 .btn.small { font-size: 12px; }
 h2, .sheet h2 { font-weight: 400; letter-spacing: 0.02em; }
+.bot-x { min-height: 30px; padding: 4px 10px; }

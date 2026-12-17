@@ -50,7 +50,13 @@ interface Person extends Profile {
   wins: number;
   calls: { right: number; total: number };
   lastReactionAt: number;
+  /** Practice bot run by the server. Always connected, never host. */
+  bot?: boolean;
 }
+
+const BOT_NAMES = ["Swish", "Buckets", "Dime", "Boards", "Splash", "Hops", "Handles", "Glass"];
+const BOT_AVATARS = ["captain", "spark", "vet", "sniper", "big", "rook", "baller", "hooper"] as const;
+const BOT_COLORS = ["#2e86de", "#f2c14e", "#3bb273", "#9b5de5", "#f15bb5", "#00bbf9", "#ff8c42", "#e4572e"];
 
 export class Room {
   readonly code: string;
@@ -66,6 +72,8 @@ export class Room {
   private aloneUntil: number | null = null;
   private predictions = new Map<number, Map<string, "survive" | "caught">>();
   private lostPick: Pick | null = null;
+  /** Next practice-bot move, folded into the room's single timer. */
+  private botPlan: { seat: string; turnId: number; at: number; stall: boolean } | null = null;
 
   constructor(
     code: string,
@@ -125,6 +133,97 @@ export class Room {
     return n;
   }
 
+  // ---------------------------------------------------------------- practice bots
+
+  /** Host adds a server-run practice friend (lobby or results only). */
+  addBot(personId: string): { ok: boolean; error?: string } {
+    if (personId !== this.hostId) return { ok: false, error: "Only the host can add bots." };
+    if (this.match && this.match.phase !== "results") return { ok: false, error: "Add bots between games." };
+    const seated = [...this.people.values()].filter((p) => p.seated && p.connections > 0).length;
+    if (seated >= GAME_CONFIG.maxPlayers) return { ok: false, error: "The court is full." };
+    const n = [...this.people.values()].filter((p) => p.bot).length;
+    const now = this.clock.now();
+    const bot: Person = {
+      ...sanitizeProfile({ nickname: BOT_NAMES[n % BOT_NAMES.length], jerseyColor: BOT_COLORS[n % BOT_COLORS.length], jerseyNumber: Math.floor(this.rng() * 99), avatar: BOT_AVATARS[n % BOT_AVATARS.length] }),
+      id: randomUUID().slice(0, 8),
+      token: randomBytes(16).toString("hex"),
+      connections: 1,
+      joinedAt: now,
+      seated: true,
+      ready: !!this.match,
+      wins: 0,
+      calls: { right: 0, total: 0 },
+      lastReactionAt: 0,
+      bot: true,
+    };
+    bot.nickname = this.uniqueNickname(bot.nickname);
+    this.people.set(bot.id, bot);
+    this.pushEvent({ kind: "joined", seq: 0, at: now, person: bot.id });
+    this.broadcast();
+    return { ok: true };
+  }
+
+  removeBot(personId: string, botId: string): { ok: boolean; error?: string } {
+    if (personId !== this.hostId) return { ok: false, error: "Only the host can remove bots." };
+    if (this.match && this.match.phase !== "results") return { ok: false, error: "Remove bots between games." };
+    const b = this.people.get(botId);
+    if (!b?.bot) return { ok: false, error: "Not a bot." };
+    this.people.delete(botId);
+    this.pushEvent({ kind: "left", seq: 0, at: this.clock.now(), person: botId });
+    this.broadcast();
+    return { ok: true };
+  }
+
+  private humansConnected() {
+    return [...this.people.values()].filter((p) => !p.bot && p.connections > 0).length;
+  }
+
+  /** Decide when the bot holding the ball (if any) answers. Sometimes it freezes and gets caught. */
+  private planBots(now: number) {
+    const m = this.match;
+    const r = m?.round;
+    if (!m || !r || (r.stage !== "opening" && r.stage !== "hot") || !r.holder || !this.people.get(r.holder)?.bot || m.pausedAt !== null) {
+      this.botPlan = null;
+      return;
+    }
+    if (this.botPlan && this.botPlan.turnId === r.turnId) return;
+    const minTurn = this.config?.minTurnMs ?? GAME_CONFIG.minTurnMs;
+    const think = Math.min(minTurn * 0.6, 1200 + this.rng() * 2300);
+    let at = Math.max(now, r.catchAt) + think;
+    if (r.stage === "opening") at = Math.min(at, r.deadline - 500);
+    this.botPlan = { seat: r.holder, turnId: r.turnId, at, stall: r.stage === "hot" && this.rng() < 0.12 };
+  }
+
+  private runBot(now: number) {
+    const plan = this.botPlan;
+    const m = this.match;
+    if (!plan || plan.stall || now < plan.at || !m) return;
+    this.botPlan = null;
+    const r = m.round;
+    if (r.holder !== plan.seat || r.turnId !== plan.turnId) return;
+    const taken = new Set(r.taken.map((t) => t.name));
+    const mine = new Set(m.lineups[plan.seat].map((sl) => sl?.pick?.name));
+    const q = this.bank.questions.get(r.question.id);
+    if (!q) return;
+    const names = Object.keys(q.eligible)
+      .map((id) => this.bank.player(id))
+      .filter((p): p is NonNullable<typeof p> => !!p && !taken.has(p.name) && !mine.has(p.name));
+    // Mostly familiar names with the odd deep cut, like a real friend.
+    names.sort((a, b) => b.prom - a.prom);
+    for (let tries = 0; tries < 4 && names.length; tries++) {
+      const k = Math.floor(Math.pow(this.rng(), 1.8) * names.length);
+      const [p] = names.splice(k, 1);
+      const res = this.submit(plan.seat, plan.turnId, `bot:${plan.turnId}:${tries}`, p.name);
+      if (res.ok) return;
+    }
+  }
+
+  private botReact(emote: Emote, chance: number) {
+    const bots = [...this.people.values()].filter((p) => p.bot && p.seated);
+    if (!bots.length || this.rng() > chance) return;
+    this.react(bots[Math.floor(this.rng() * bots.length)].id, emote);
+  }
+
   disconnect(personId: string) {
     const p = this.people.get(personId);
     if (!p) return;
@@ -148,7 +247,7 @@ export class Room {
     const host = this.people.get(this.hostId);
     if (host && host.connections > 0) return;
     const next = [...this.people.values()]
-      .filter((p) => p.connections > 0)
+      .filter((p) => p.connections > 0 && !p.bot)
       .sort((a, b) => Number(b.seated) - Number(a.seated) || a.joinedAt - b.joinedAt)[0];
     if (next) this.hostId = next.id;
   }
@@ -276,6 +375,8 @@ export class Room {
     this.cancelTimer?.();
     this.cancelTimer = null;
     const times: number[] = [];
+    this.planBots(this.clock.now());
+    if (this.botPlan && !this.botPlan.stall) times.push(this.botPlan.at);
     const w = this.match?.nextWakeAt();
     if (w !== null && w !== undefined) times.push(w + 1);
     if (this.aloneUntil !== null) times.push(this.aloneUntil);
@@ -295,7 +396,10 @@ export class Room {
       this.handleEngineEvents(this.match.abandon(now));
       this.log?.write({ type: "match_abandoned", room: this.code, at: now });
     }
-    this.advance(now, true);
+    this.advance(now, false);
+    this.runBot(now);
+    this.schedule();
+    this.broadcast();
   }
 
   private advance(now: number, rebroadcast: boolean) {
@@ -311,7 +415,7 @@ export class Room {
   private checkAlone(now: number) {
     const m = this.match;
     if (!m || m.phase === "results") return;
-    if (m.connectedCount() <= 1) {
+    if (m.connectedCount() <= 1 || this.humansConnected() === 0) {
       if (this.aloneUntil === null) {
         this.aloneUntil = now + (this.config?.aloneGraceMs ?? GAME_CONFIG.aloneGraceMs);
         this.handleEngineEvents(m.pause(now));
@@ -331,6 +435,8 @@ export class Room {
       switch (e.type) {
         case "pass":
           this.resolvePredictions(e.turnId, "survive");
+          if (!this.people.get(e.from)?.bot && e.points >= 85) this.botReact("Knows ball", 0.5);
+          else if (!this.people.get(e.from)?.bot && e.points < 25) this.botReact("🧱", 0.25);
           this.pushEvent({ kind: "pass", seq: 0, at: e.at, from: e.from, to: e.to, name: e.name, points: e.points, passType: e.passType, releaseAt: e.releaseAt, catchAt: e.catchAt, replaced: e.replaced });
           break;
         case "catch":
@@ -349,6 +455,7 @@ export class Room {
         case "buzzer":
           if (e.reason === "caught") this.resolvePredictions(m.round.turnId - 1, "caught");
           this.lostPick = e.lostPick;
+          if (e.reason === "caught" && e.holder && !this.people.get(e.holder)?.bot) this.botReact("😂", 0.6);
           this.pushEvent({ kind: "buzzer", seq: 0, at: e.at, holder: e.holder, lostName: e.lostPick?.name ?? null, reason: e.reason });
           break;
         case "roundPreview":
@@ -384,6 +491,7 @@ export class Room {
           this.matchesPlayed++;
           const st = m.standings();
           if (!e.abandoned) for (const s of st) if (s.winner) this.people.get(s.seat)!.wins++;
+          for (const p of this.people.values()) if (p.bot) p.ready = true;
           this.pushEvent({ kind: "matchEnd", seq: 0, at: e.at, abandoned: e.abandoned });
           this.log?.write({ type: "match_end", room: this.code, at: e.at, abandoned: e.abandoned, standings: st.map((s) => ({ total: s.total, filled: s.filled, rank: s.rank, seatIndex: m.order.indexOf(s.seat) })) });
           break;
@@ -438,6 +546,7 @@ export class Room {
         ready: p.ready,
         wins: p.wins,
         calls: { ...p.calls },
+        bot: !!p.bot,
       }));
     const base = {
       code: this.code,
@@ -508,7 +617,7 @@ export class Room {
   }
 
   isIdle(now: number, maxIdleMs: number) {
-    return this.connectedCount() === 0 && now - this.lastActivity > maxIdleMs;
+    return this.humansConnected() === 0 && now - this.lastActivity > maxIdleMs;
   }
 
   dispose() {

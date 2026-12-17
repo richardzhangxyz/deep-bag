@@ -105,6 +105,14 @@ export function attachSockets(io: IO, registry: RoomRegistry) {
     });
     socket.on("react", (p) => room && personId && room.react(personId, p?.emote));
     socket.on("predict", (p) => room && personId && room.predict(personId, Number(p?.turnId), p?.call));
+    socket.on("bot:add", (ack) => {
+      const res = room && personId ? room.addBot(personId) : { ok: false, error: "Not in a room." };
+      if (typeof ack === "function") ack(res);
+    });
+    socket.on("bot:remove", (p, ack) => {
+      const res = room && personId ? room.removeBot(personId, String(p?.id ?? "")) : { ok: false, error: "Not in a room." };
+      if (typeof ack === "function") ack(res);
+    });
     socket.on("rematch:ready", (p) => room && personId && room.setReady(personId, !!p?.ready));
     socket.on("dispute", (p, ack) => {
       const ok = !!(room && personId && room.dispute(personId, Number(p?.round), String(p?.seat ?? ""), String(p?.note ?? "")));

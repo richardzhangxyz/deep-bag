@@ -8,12 +8,16 @@ export function Lobby({
   view,
   onStart,
   onInvite,
+  onAddBot,
+  onRemoveBot,
   profile,
   setProfile,
 }: {
   view: RoomView;
   onStart: () => Promise<{ ok: boolean; error?: string }>;
   onInvite: () => void;
+  onAddBot: () => Promise<{ ok: boolean; error?: string }>;
+  onRemoveBot: (id: string) => Promise<{ ok: boolean; error?: string }>;
   profile: Profile;
   setProfile: (p: Profile) => void;
 }) {
@@ -39,11 +43,25 @@ export function Lobby({
               <span className="jersey-num" style={{ background: p.jerseyColor }}>{p.jerseyNumber}</span>
               <span className="nick">{p.nickname}{p.id === view.you ? " (you)" : ""}</span>
               <span className="tags">
-                {p.id === view.hostId ? "Host" : ""} {!p.connected ? "· away" : ""} {p.wins ? `· ${p.wins}W` : ""} {!p.seated ? "· watching" : ""}
+                {p.bot ? "Bot" : p.id === view.hostId ? "Host" : ""} {!p.connected ? "· away" : ""} {p.wins ? `· ${p.wins}W` : ""} {!p.seated ? "· watching" : ""}
               </span>
+              {p.bot && isHost && (
+                <button className="btn small ghost bot-x" aria-label={`Remove ${p.nickname}`} onClick={async () => { const a = await onRemoveBot(p.id); setErr(a.ok ? null : a.error ?? "Could not remove"); }}>✕</button>
+              )}
             </div>
           ))}
         </div>
+        {isHost && view.people.filter((p) => p.seated && p.connected).length < 8 && (
+          <button
+            className="btn small secondary"
+            onClick={async () => {
+              const a = await onAddBot();
+              setErr(a.ok ? null : a.error ?? "Could not add a bot");
+            }}
+          >
+            + Add practice bot
+          </button>
+        )}
         {editing ? (
           <>
             <ProfileEditor value={draft} onChange={setDraft} />

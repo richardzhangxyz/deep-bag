@@ -270,7 +270,7 @@ function RoomScreen({
       </section>
 
       {view.phase === "lobby" ? (
-        <Lobby view={view} onStart={room.start} onInvite={invite} profile={profile} setProfile={(p) => { setProfile(p); saveProfile(p); room.updateProfile(p); }} />
+        <Lobby view={view} onStart={room.start} onAddBot={room.addBot} onRemoveBot={room.removeBot} onInvite={invite} profile={profile} setProfile={(p) => { setProfile(p); saveProfile(p); room.updateProfile(p); }} />
       ) : view.phase === "results" ? (
         <Results view={view} nick={nick} people={people} onReady={room.ready} onStart={room.start} onDispute={room.dispute} />
       ) : (

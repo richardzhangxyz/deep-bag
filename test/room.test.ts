@@ -181,6 +181,44 @@ describe("room", () => {
     expect(events.filter((e) => e.kind === "matchStart").length).toBe(2);
   });
 
+  it("practice bots join, answer on their own and finish a match with a solo human", () => {
+    const { room, fc, events } = setup();
+    const a = room.join(prof("Richard"));
+    const b = room.join(prof("Maya"));
+    expect(room.addBot(b.personId!).ok).toBe(false); // host only
+    expect(room.addBot(a.personId!).ok).toBe(true);
+    expect(room.addBot(a.personId!).ok).toBe(true);
+    room.disconnect(b.personId!);
+    const v0 = room.view(a.personId!);
+    const bots = v0.people.filter((p) => p.bot);
+    expect(bots.length).toBe(2);
+    expect(v0.hostId).toBe(a.personId); // bots never become host
+    expect(room.startMatch(a.personId!).ok).toBe(true);
+    expect(room.addBot(a.personId!).ok).toBe(false); // not mid-game
+    // The human never answers; bots carry every round to the end.
+    for (let i = 0; i < 400 && room.match!.phase !== "results"; i++) fc.run(2000);
+    expect(room.match!.phase).toBe("results");
+    const passesByBots = events.filter((e) => e.kind === "pass" && bots.some((x) => x.id === e.from)).length;
+    expect(passesByBots).toBeGreaterThan(3);
+    // Bots are ready for a rematch, so the human's tap runs it back.
+    room.setReady(a.personId!, true);
+    expect(room.match!.phase).toBe("preview");
+    expect(room.removeBot(a.personId!, bots[0].id).ok).toBe(false); // not mid-game
+  });
+
+  it("abandons a bot game when the last human leaves", () => {
+    const { room, fc } = setup();
+    const a = room.join(prof("Richard"));
+    room.addBot(a.personId!);
+    room.addBot(a.personId!);
+    room.startMatch(a.personId!);
+    fc.run(4000);
+    room.disconnect(a.personId!);
+    for (let i = 0; i < 30 && room.match!.phase !== "results"; i++) fc.run(2000);
+    expect(room.match!.abandoned).toBe(true);
+    expect(room.isIdle(fc.get() + 10 * 60_000, 60_000)).toBe(true);
+  });
+
   it("rate-limits reactions", () => {
     const { room, fc, events } = setup();
     const a = room.join(prof("Richard"));

@@ -22,6 +22,8 @@ export interface PersonView extends Profile {
   ready: boolean;
   wins: number;
   calls: { right: number; total: number };
+  /** Server-run practice friend. */
+  bot?: boolean;
 }
 
 export interface PickView {
@@ -151,6 +153,8 @@ export interface ClientToServer {
   react: (p: { emote: Emote }) => void;
   predict: (p: { turnId: number; call: "survive" | "caught" }) => void;
   "rematch:ready": (p: { ready: boolean }) => void;
+  "bot:add": (ack: (a: { ok: boolean; error?: string }) => void) => void;
+  "bot:remove": (p: { id: string }, ack: (a: { ok: boolean; error?: string }) => void) => void;
   dispute: (p: { round: number; seat: string; note: string }, ack: (a: { ok: boolean }) => void) => void;
   "time:ping": (t0: number, ack: (serverNow: number) => void) => void;
 }

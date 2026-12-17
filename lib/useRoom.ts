@@ -23,6 +23,8 @@ export interface RoomApi {
   ready: (ready: boolean) => void;
   updateProfile: (p: Profile) => void;
   dispute: (round: number, seat: string, note: string) => Promise<boolean>;
+  addBot: () => Promise<{ ok: boolean; error?: string }>;
+  removeBot: (id: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 let reqCounter = 0;
@@ -158,5 +160,13 @@ export function useRoom(code: string, profile: Profile | null, onCreated?: (code
     [],
   );
 
-  return { view, conn, error, now, onEvent, submit, start, react, predict, ready, updateProfile, dispute };
+  const addBot = useCallback(
+    () => new Promise<{ ok: boolean; error?: string }>((resolve) => sockRef.current?.emit("bot:add", resolve) ?? resolve({ ok: false })),
+    [],
+  );
+  const removeBot = useCallback(
+    (id: string) => new Promise<{ ok: boolean; error?: string }>((resolve) => sockRef.current?.emit("bot:remove", { id }, resolve) ?? resolve({ ok: false })),
+    [],
+  );
+  return { view, conn, error, now, onEvent, submit, start, react, predict, ready, updateProfile, dispute, addBot, removeBot };
 }

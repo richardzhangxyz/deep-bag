@@ -37,3 +37,9 @@ Gaps in the original brief that were filled with defaults, approved by Richard o
 - Every action carries a turn id and request id, so duplicate taps and stale submits are ignored, and expiry fires exactly once.
 - Server log: JSONL in `logs/` plus a `DEEPBAG_LOG {...}` line on stdout (Render's disk is ephemeral, so stdout is the record there).
 - 3D: characters, passes and the court are procedural (React Three Fiber), so there are no asset licenses and the bundle stays small. The 2D SVG court is the fallback when WebGL is unavailable.
+
+## Practice bots
+
+- The host can add up to 7 server-run practice bots in the lobby (and remove them between games) so one person can play a full match.
+- Bots answer 1.2–3.5 s after the catch, mostly with familiar names and the odd deep cut. In the hot stage they freeze about 12% of the time so the buzzer can catch them.
+- Bots never become host, are always ready for a rematch, and sometimes react to your passes. If the last human leaves, the game pauses and ends with no winner, as usual.
