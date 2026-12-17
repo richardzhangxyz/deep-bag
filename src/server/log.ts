@@ -11,6 +11,8 @@ export function fileLog(dir = process.env.DEEPBAG_LOG_DIR ?? path.join(process.c
   return {
     write(entry) {
       const day = new Date().toISOString().slice(0, 10);
+      // Also print to stdout so hosts with ephemeral disks (e.g. Render free) keep the record in their log viewer.
+      if (process.env.DEEPBAG_LOG_STDOUT !== "0") console.log(`DEEPBAG_LOG ${JSON.stringify(entry)}`);
       try {
         appendFileSync(path.join(dir, `deepbag-${day}.jsonl`), JSON.stringify(entry) + "\n");
       } catch (err) {

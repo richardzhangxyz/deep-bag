@@ -113,7 +113,7 @@ export function Dock({
         <>
           <div className="livepick">
             <span>
-              <span className="who">{out ? "Empty chair this round" : "Your live pick (at stake)"}</span>
+              <span className="who">{out ? "Empty chair this round" : "Your live pick (at stake) · est. Deep Bag score"}</span>
               <br />
               <span className="name">{live ? live.name : out ? "—" : "None yet"}</span>
             </span>
