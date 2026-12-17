@@ -259,3 +259,19 @@ h2, .sheet h2 { font-weight: 400; letter-spacing: 0.02em; }
 .typeahead .chip:active { transform: translateY(1px); }
 .px-pick.fresh { background: #ffd166; color: #1a1020; border: 2px solid #1a1020; font-weight: 700; z-index: 2; animation: freshIn 0.3s steps(3); }
 @keyframes freshIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Desktop: big court on the left, prompt + controls in a side panel ---------- */
+@media (min-width: 1024px) and (min-aspect-ratio: 5/4) {
+  .room { max-width: 1480px; grid-template-columns: minmax(0, 1fr) 420px; grid-template-rows: auto minmax(0, 1fr); column-gap: 16px; padding: 16px; }
+  .topbar { grid-column: 2; grid-row: 1; background: none; padding: 0 0 8px; }
+  .prompt { font-size: 24px; }
+  .stage { grid-column: 1; grid-row: 1 / span 2; border: 3px solid var(--line); border-radius: 10px; box-shadow: 0 6px 0 var(--ink); }
+  .room > footer.dock { grid-column: 2; grid-row: 2; overflow-y: auto; align-content: start; background: none; padding: 0 0 8px; max-height: none !important; }
+  .room > footer.dock > .card { max-height: none !important; }
+  .room > footer.dock .people { max-height: 46vh; overflow-y: auto; }
+  .ticker { max-width: 40%; }
+  .banner .big { font-size: 28px; }
+  .px-tag { font-size: 12px; }
+  .px-pick { font-size: 11px; }
+  .sheet { max-width: 760px; }
+}

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { courtSeats } from "@/lib/seats";
 import { heatLevel } from "@/lib/useNow";
 import { tierFor } from "@/src/shared/passes";
@@ -445,30 +445,47 @@ function SeatTag({ person, view, x, width, top, feet, compact, fresh }: { person
   const showPick = out || !!live;
   const surname = live ? live.name.split(" ").slice(1).join(" ") || live.name : "";
   const label = live ? `${compact && !fresh && !isHolder ? surname : live.name} · ${live.points}${tierFor(live.points).label === "Legendary" ? " ★" : ""}` : "";
-  // Keep tags inside the stage: anchor edge tags to the side instead of the center.
-  const edge = x < 60 ? "left" : x > width - 60 ? "right" : "mid";
-  const pos = (y: number) => (edge === "left" ? { left: 4, top: y, transform: "translateY(-100%)" } : edge === "right" ? { right: 4, top: y, transform: "translateY(-100%)" } : { left: x, top: y });
-  const posBelow = (y: number) => (edge === "left" ? { left: 4, top: y, transform: "none" } : edge === "right" ? { right: 4, top: y, transform: "none" } : { left: x, top: y });
   return (
     <>
-      <div className={`px-tag ${isHolder ? "holder" : ""} ${compact ? "compact" : ""}`} style={{ ...pos(top), opacity: person.connected ? 1 : 0.55 }}>
+      <Clamped x={x} width={width} top={top} above className={`px-tag ${isHolder ? "holder" : ""} ${compact ? "compact" : ""}`} style={{ opacity: person.connected ? 1 : 0.55 }}>
         <span className="num" style={{ background: person.jerseyColor, color: inkOn(person.jerseyColor) }}>{person.jerseyNumber}</span>
         <span className="nick">
           {person.nickname}
           {id === view.you ? " (you)" : ""}
         </span>
-      </div>
+      </Clamped>
       {r && view.phase !== "results" && showPick && (
-        <div className={`px-pick ${out ? "out" : ""} ${compact ? "compact" : ""} ${fresh ? "fresh" : ""}`} style={posBelow(feet)}>
+        <Clamped x={x} width={width} top={feet} className={`px-pick ${out ? "out" : ""} ${compact ? "compact" : ""} ${fresh ? "fresh" : ""}`}>
           {out ? "empty chair" : label}
-        </div>
+        </Clamped>
       )}
       {!person.connected && (
-        <div className="px-pick" style={posBelow(feet + 18)}>
+        <Clamped x={x} width={width} top={feet + 18} className="px-pick">
           reconnecting…
-        </div>
+        </Clamped>
       )}
     </>
+  );
+}
+
+/** An overlay label centered on x, measured after layout and nudged so it never spills off the court. */
+function Clamped({ x, width, top, above, className, style, children }: { x: number; width: number; top: number; above?: boolean; className: string; style?: CSSProperties; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setW(el.offsetWidth);
+    const ro = new ResizeObserver(() => setW(el.offsetWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const half = w / 2;
+  const left = w ? Math.min(Math.max(x, half + 4), width - half - 4) : x;
+  return (
+    <div ref={ref} className={className} style={{ ...style, left, top, transform: above ? "translate(-50%, -100%)" : "translateX(-50%)" }}>
+      {children}
+    </div>
   );
 }
 

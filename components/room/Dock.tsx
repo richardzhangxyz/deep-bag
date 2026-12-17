@@ -163,6 +163,13 @@ export function Dock({
               className={caught ? "armed" : ""}
               value={text}
               onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                // Desktop: Tab takes the top autocomplete match.
+                if (e.key === "Tab" && matches.length && !e.shiftKey) {
+                  e.preventDefault();
+                  setText(matches[0]);
+                }
+              }}
               placeholder={caught ? "Name a player!" : out ? "Sit tight until next round" : "Draft your answer…"}
               autoComplete="off"
               autoCorrect="off"
