@@ -16,8 +16,15 @@ export function unlockAudio() {
     master = ctx.createGain();
     master.gain.value = muted ? 0 : 0.6;
     master.connect(ctx.destination);
+    // Test hook: lets automated checks tap the mix (e.g. to record a music sample).
+    (window as unknown as { __deepBagAudio?: unknown }).__deepBagAudio = { ctx, master };
   }
   if (ctx.state === "suspended") void ctx.resume();
+}
+
+/** Shared context for the music engine (null until a user gesture unlocks audio). */
+export function audioOut(): { ctx: AudioContext; master: GainNode } | null {
+  return ctx && master ? { ctx, master } : null;
 }
 
 export function setMuted(m: boolean) {

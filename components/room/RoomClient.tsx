@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ProfileEditor } from "@/components/ProfileEditor";
+import { setMood, startMusic, stopMusic } from "@/lib/music";
 import { setMuted, sfx, unlockAudio } from "@/lib/sound";
 import { defaultProfile, loadProfile, loadSettings, saveProfile, saveSettings, type Settings } from "@/lib/storage";
 import { HEAT_LABEL, heatLevel, useNow } from "@/lib/useNow";
@@ -179,6 +180,17 @@ function RoomScreen({
 
   // Heartbeat + dribble tempo as heat builds.
   const heat = r?.stage === "hot" ? heatLevel(r.hotStartedAt, t) : 0;
+
+  // Background music follows the game; it starts on the first tap (browser autoplay rules).
+  const musicOn = settings.music && !settings.muted;
+  useEffect(() => {
+    setMood(view.phase === "results" ? "results" : view.phase === "lobby" ? "lobby" : r?.stage === "hot" ? "hot" : "game", heat);
+  }, [view.phase, r?.stage, heat]);
+  useEffect(() => {
+    if (!musicOn) stopMusic();
+    else startMusic(); // no-op until audio is unlocked
+    return () => stopMusic();
+  }, [musicOn]);
   useEffect(() => {
     if (!heat || settings.muted) return;
     const id = setInterval(() => (heat >= 3 ? sfx.heartbeat() : sfx.dribble()), Math.max(320, 1100 - heat * 160));
@@ -209,7 +221,10 @@ function RoomScreen({
   const preview = r?.stage === "preview" && view.phase === "preview";
 
   return (
-    <div className={`room ${settings.reducedMotion ? "reduced" : ""}`} onPointerDown={unlockAudio}>
+    <div className={`room ${settings.reducedMotion ? "reduced" : ""}`} onPointerDown={() => {
+        unlockAudio();
+        if (musicOn) startMusic();
+      }}>
       {m?.paused && (
         <div className="paused-banner" role="status">
           Waiting for friends to reconnect… {m.aloneUntil ? Math.max(0, Math.ceil((m.aloneUntil - t) / 1000)) : ""}s
@@ -235,6 +250,7 @@ function RoomScreen({
         ) : null}
         {showMenu && (
           <div className="card" style={{ position: "absolute", right: 12, top: "100%", zIndex: 20, display: "grid", gap: 8, minWidth: 220 }}>
+            <label className="row"><input type="checkbox" checked={settings.music} onChange={() => toggle("music")} /> Background music</label>
             <label className="row"><input type="checkbox" checked={settings.reducedMotion} onChange={() => toggle("reducedMotion")} /> Reduced motion</label>
             <button className="btn small secondary" onClick={invite}>Invite friends</button>
             <small style={{ color: "var(--muted)" }}>Data v{view.dataVersion} · {view.coverageLabel}. Points are an estimated Deep Bag score, not crowd data.</small>

@@ -47,15 +47,17 @@ export interface Settings {
   muted: boolean;
   reducedMotion: boolean;
   lowGraphics: boolean;
+  /** Background music (sound effects follow the mute button). */
+  music: boolean;
 }
 
 export function loadSettings(): Settings {
   const prefersReduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (raw) return { muted: false, reducedMotion: !!prefersReduced, lowGraphics: false, ...JSON.parse(raw) };
+    if (raw) return { muted: false, reducedMotion: !!prefersReduced, lowGraphics: false, music: true, ...JSON.parse(raw) };
   } catch {}
-  return { muted: false, reducedMotion: !!prefersReduced, lowGraphics: false };
+  return { muted: false, reducedMotion: !!prefersReduced, lowGraphics: false, music: true };
 }
 
 export function saveSettings(s: Settings) {
