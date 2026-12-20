@@ -1,3 +1,4 @@
+import type { CourtId, CourtSetting } from "./courts";
 import type { PassType } from "./passes";
 
 export const AVATARS = ["hooper", "baller", "captain", "rook", "vet", "sniper", "big", "spark"] as const;
@@ -7,6 +8,9 @@ export const JERSEY_COLORS = ["#e4572e", "#2e86de", "#f2c14e", "#3bb273", "#9b5d
 
 export const EMOTES = ["WHO?", "Knows ball", "😂", "🧱", "🔥", "😱"] as const;
 export type Emote = (typeof EMOTES)[number];
+/** Picture for each reaction (text reactions get an emoji too). */
+export const EMOTE_ICON: Record<Emote, string> = { "WHO?": "🤔", "Knows ball": "🐐", "😂": "😂", "🧱": "🧱", "🔥": "🔥", "😱": "😱" };
+export const EMOTE_LABEL: Record<Emote, string> = { "WHO?": "WHO?", "Knows ball": "Knows ball", "😂": "LOL", "🧱": "Brick", "🔥": "Fire", "😱": "Wow" };
 
 export interface Profile {
   nickname: string;
@@ -58,6 +62,13 @@ export interface RoundView {
   catchAt: number;
   /** Exact opening-lap deadline. Null during the hot ball (hidden). */
   openingDeadline: number | null;
+  /** Length of one opening-lap turn, for the turn bar. */
+  openingTurnMs: number;
+  /** Hot ball: the holder is guaranteed to have the ball until at least this time. */
+  safeUntil: number | null;
+  /** Hot ball lap (1-based) and how many laps the round can last. */
+  lap: number | null;
+  laps: number;
   hotStartedAt: number | null;
   finalLap: boolean;
   live: Record<string, PickView | null>;
@@ -67,6 +78,8 @@ export interface RoundView {
   lostPick: PickView | null;
   endReason: string | null;
   recapEndsAt: number | null;
+  /** When the round ended (server time). */
+  endedAt: number | null;
   predictions: { survive: number; caught: number; yours: "survive" | "caught" | null };
 }
 
@@ -79,6 +92,7 @@ export interface Awards {
 export interface StandingView {
   seat: string;
   total: number;
+  penalty: number;
   filled: number;
   best: number;
   rank: number;
@@ -89,10 +103,16 @@ export interface MatchView {
   order: string[];
   round: RoundView;
   lineups: Record<string, SlotView[]>;
+  /** Banked points minus wrong-answer penalties. */
   totals: Record<string, number>;
+  penalties: Record<string, number>;
   standings: StandingView[] | null;
   awards: Awards | null;
   paused: boolean;
+  /** The host paused a practice game (only possible when everyone else is a bot). */
+  manualPause: boolean;
+  /** You may pause or resume right now. */
+  canPause: boolean;
   aloneUntil: number | null;
   abandoned: boolean;
 }
@@ -111,6 +131,9 @@ export interface RoomView {
   dataVersion: string;
   coverageLabel: string;
   matchesPlayed: number;
+  /** Court to draw right now, and the host's choice. */
+  court: CourtId;
+  courtSetting: CourtSetting;
 }
 
 export type RoomEvent =
@@ -134,6 +157,7 @@ export interface SubmitAck {
   message?: string;
   suggestion?: { playerId: string; name: string };
   accepted?: PickView;
+  penalty?: number;
 }
 
 export interface JoinAck {
@@ -155,6 +179,9 @@ export interface ClientToServer {
   "rematch:ready": (p: { ready: boolean }) => void;
   "bot:add": (ack: (a: { ok: boolean; error?: string }) => void) => void;
   "bot:remove": (p: { id: string }, ack: (a: { ok: boolean; error?: string }) => void) => void;
+  "room:court": (p: { court: CourtSetting }) => void;
+  "room:leave": () => void;
+  "match:pause": (ack: (a: { ok: boolean; error?: string }) => void) => void;
   dispute: (p: { round: number; seat: string; note: string }, ack: (a: { ok: boolean }) => void) => void;
   "time:ping": (t0: number, ack: (serverNow: number) => void) => void;
 }

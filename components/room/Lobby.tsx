@@ -2,6 +2,7 @@
 import { PixelAvatar } from "@/components/PixelAvatar";
 import { useState } from "react";
 import { ProfileEditor } from "@/components/ProfileEditor";
+import { COURTS, courtLabel, type CourtSetting } from "@/src/shared/courts";
 import type { Profile, RoomView } from "@/src/shared/protocol";
 
 export function Lobby({
@@ -10,9 +11,11 @@ export function Lobby({
   onInvite,
   onAddBot,
   onRemoveBot,
+  onCourt,
   profile,
   setProfile,
 }: {
+  onCourt: (c: CourtSetting) => void;
   view: RoomView;
   onStart: () => Promise<{ ok: boolean; error?: string }>;
   onInvite: () => void;
@@ -24,18 +27,48 @@ export function Lobby({
   const [err, setErr] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(profile);
+  const [copied, setCopied] = useState(false);
+  const link = typeof window !== "undefined" ? `${window.location.host}/r/${view.code}` : `/r/${view.code}`;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/r/${view.code}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      onInvite();
+    }
+  };
   const isHost = view.hostId === view.you;
   const connected = view.people.filter((p) => p.connected);
   return (
     <footer className="dock">
       <div className="card" style={{ display: "grid", gap: 10, maxHeight: "48dvh", overflowY: "auto" }}>
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <div>
-            <div className="label" style={{ margin: 0 }}>Room code</div>
-            <div style={{ fontSize: 28, fontWeight: 900, letterSpacing: "0.18em" }}>{view.code}</div>
+        <div className="invite">
+          <div className="invite-title">Invite friends to this game</div>
+          <p className="invite-sub">Send them this link. Opening it puts them right on your court.</p>
+          <div className="invite-link">
+            <span>{link}</span>
+            <button className="btn small" onClick={copy}>{copied ? "Copied!" : "Copy link"}</button>
           </div>
-          <button className="btn secondary" onClick={onInvite}>Invite</button>
+          <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+            <span className="invite-code">Or they enter code <b>{view.code}</b> on the home page</span>
+            <button className="btn small secondary" onClick={onInvite}>Share…</button>
+          </div>
         </div>
+        <div className="court-pick">
+          <label className="label" htmlFor="court" style={{ margin: 0 }}>Court</label>
+          {isHost ? (
+            <select id="court" className="field" value={view.courtSetting} onChange={(e) => onCourt(e.target.value as CourtSetting)}>
+              <option value="random">🎲 Random (new court every round)</option>
+              {COURTS.map((c) => (
+                <option key={c.id} value={c.id}>{c.label}</option>
+              ))}
+            </select>
+          ) : (
+            <span>{view.courtSetting === "random" ? "🎲 Random (new court every round)" : courtLabel(view.courtSetting)}</span>
+          )}
+        </div>
+        <div className="label" style={{ margin: 0 }}>On the court ({view.people.filter((p) => p.seated).length}/8)</div>
         <div className="people">
           {view.people.map((p) => (
             <div key={p.id} className={`person ${p.connected ? "" : "offline"}`}>
@@ -71,8 +104,8 @@ export function Lobby({
           <button className="btn small ghost" onClick={() => { setDraft(profile); setEditing(true); }}>Change jersey or avatar</button>
         )}
       </div>
-      <p style={{ margin: 0, textAlign: "center", color: "var(--muted)", fontSize: 14 }}>
-        Name a player to pass. Your latest pick counts. Get caught with the ball and lose that pick.
+      <p className="lobby-hint">
+        {connected.length < 2 ? "Send the link to a friend, or add a practice bot to play now." : "Name a player to pass. Deeper cuts score more. Don't get caught holding the ball."}
       </p>
       {isHost ? (
         <button

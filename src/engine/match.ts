@@ -42,6 +42,8 @@ export class Match {
   round!: RoundState;
   roundIndex = 0;
   lineups: Record<string, Slot[]> = {};
+  /** Wrong-answer penalties per seat, per round index. */
+  penalties: Record<string, number[]> = {};
   connected: Record<string, boolean> = {};
   pausedAt: number | null = null;
   private pausedRemaining: { deadline: number; catchAt: number; preview: number; recap: number; hot: number | null } | null = null;
@@ -61,6 +63,7 @@ export class Match {
     this.startedAt = opts.now;
     for (const s of this.order) {
       this.lineups[s] = [];
+      this.penalties[s] = [];
       this.connected[s] = true;
     }
     this.emit({ type: "matchStart", at: opts.now, order: this.order.slice() });
@@ -90,7 +93,7 @@ export class Match {
       question: this.qref(q),
       openerIndex,
       stage: "preview",
-      previewEndsAt: now + this.cfg.promptPreviewMs,
+      previewEndsAt: now + (index === 0 ? this.cfg.firstPromptPreviewMs : this.cfg.promptPreviewMs),
       live,
       out: [],
       taken: [],
@@ -339,7 +342,13 @@ export class Match {
     const inLineup = this.lineups[seat].find((s) => s?.pick?.playerId === playerId);
     if (inLineup) return fail("in_lineup", `${player.name} is already in your lineup from Round ${inLineup.round + 1}.`);
     const entry = this.question.eligible[playerId];
-    if (!entry) return fail("not_eligible", `${player.name} doesn't fit this prompt.`);
+    if (!entry) {
+      const pen = this.penalties[seat];
+      const before = pen[r.index] ?? 0;
+      const add = Math.max(0, Math.min(this.cfg.wrongAnswerPenalty, this.cfg.maxPenaltyPerRound - before));
+      pen[r.index] = before + add;
+      return { ok: false, code: "not_eligible", message: `${player.name} doesn't fit this prompt.${add ? ` −${add} pts` : ""}`, penalty: add };
+    }
 
     // Accept.
     const [points, evidence] = entry;
@@ -436,7 +445,7 @@ export class Match {
   }
 
   standings(): Standing[] {
-    return computeStandings(this.order, this.lineups, this.abandoned);
+    return computeStandings(this.order, this.lineups, this.abandoned, this.penalties);
   }
 }
 
@@ -445,13 +454,19 @@ function fail(code: Exclude<SubmitResult, { ok: true }>["code"], message: string
   return { ok: false, code, message };
 }
 
-export function computeStandings(order: string[], lineups: Record<string, Slot[]>, abandoned = false): Standing[] {
+export function penaltyTotal(p: number[] | undefined): number {
+  return (p ?? []).reduce((a, b) => a + (b ?? 0), 0);
+}
+
+export function computeStandings(order: string[], lineups: Record<string, Slot[]>, abandoned = false, penalties: Record<string, number[]> = {}): Standing[] {
   const rows = order.map((seat) => {
     const slots = (lineups[seat] ?? []).filter(Boolean);
     const picks = slots.map((s) => s.pick?.points ?? 0);
+    const penalty = penaltyTotal(penalties[seat]);
     return {
       seat,
-      total: picks.reduce((a, b) => a + b, 0),
+      total: picks.reduce((a, b) => a + b, 0) - penalty,
+      penalty,
       filled: slots.filter((s) => s.pick).length,
       best: picks.length ? Math.max(...picks) : 0,
       rank: 0,

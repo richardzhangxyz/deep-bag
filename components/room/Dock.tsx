@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, useMemo } from "react";
 import { sfx } from "@/lib/sound";
 import type { RoomApi } from "@/lib/useRoom";
 import { tierFor } from "@/src/shared/passes";
-import type { Emote, RoomView } from "@/src/shared/protocol";
+import { EMOTE_ICON, EMOTE_LABEL, type Emote, type PersonView, type RoomView } from "@/src/shared/protocol";
+import { PlayLog, Scoreboard, type LogItem } from "./Hud";
 import type { Nick } from "./RoomClient";
 
 export function TierTag({ points }: { points: number }) {
@@ -17,19 +18,19 @@ export function Dock({
   t,
   nick,
   seated,
-  heat,
-  heatLabel,
   room,
   emotes,
+  people,
+  log,
 }: {
   view: RoomView;
   t: number;
   nick: Nick;
   seated: boolean;
-  heat: number;
-  heatLabel: string;
   room: RoomApi;
   emotes: readonly Emote[];
+  people: Map<string, PersonView>;
+  log: LogItem[];
 }) {
   const r = view.match!.round;
   const me = view.you;
@@ -74,59 +75,37 @@ export function Dock({
       sfx.reject();
       if (a.code === "suggest" && a.suggestion) setSuggestion(a.suggestion);
       else setSuggestion(null);
-      setFeedback({ msg: a.message ?? "Try again", kind: a.code === "suggest" ? "info" : "bad" });
+      setFeedback({ msg: a.code === "not_eligible" ? `❌ ${a.message ?? "Doesn't fit."} Try someone else.` : a.message ?? "Try again", kind: a.code === "suggest" ? "info" : "bad" });
     }
     inputRef.current?.focus({ preventScroll: true });
   };
 
-  const openingLeft = r.openingDeadline ? Math.max(0, Math.ceil((r.openingDeadline - t) / 1000)) : null;
-  const holderName = r.holder ? (r.holder === me ? "You" : nick(r.holder)) : null;
-  const inAir = r.holder && t < r.catchAt;
+  const m = view.match!;
+  const myTotal = m.totals[me] ?? 0;
+  const myRank = [...m.order].sort((a, b) => (m.totals[b] ?? 0) - (m.totals[a] ?? 0)).indexOf(me) + 1;
 
   return (
     <footer className="dock">
-      <div className="status-line">
-        <span className="holder-badge" aria-live="polite">
-          {r.stage === "preview" ? (
-            <>Get ready…</>
-          ) : r.stage === "done" ? (
-            <>Round over</>
-          ) : holderName ? (
-            <>
-              <span className="dot" aria-hidden /> {inAir ? `Ball flying to ${holderName === "You" ? "you" : holderName}…` : holderName === "You" ? "You have the ball!" : `${holderName} has the ball`}
-            </>
-          ) : null}
-        </span>
-        {r.stage === "opening" && openingLeft !== null && (
-          <span className="countdown" aria-label={`${openingLeft} seconds left in the opening lap`}>⏱ {openingLeft}s</span>
-        )}
-        {r.stage === "hot" && (
-          <span className="heat" aria-label={`Heat level ${heat} of 5: ${heatLabel}`}>
-            {r.finalLap && <span className="tier" style={{ background: "#b91c1c" }}>Final lap</span>}
-            {heatLabel}
-            <span className="heat-bars" aria-hidden>
-              {[1, 2, 3, 4, 5].map((i) => (
-                <i key={i} className={i <= heat ? "on" : ""} />
-              ))}
-            </span>
-          </span>
-        )}
-      </div>
-
+      <Scoreboard view={view} people={people} />
       {seated ? (
         <>
           <div className="livepick">
-            <span>
-              <span className="who">{out ? "Empty chair this round" : "Your live pick (at stake) · est. Deep Bag score"}</span>
+            <span style={{ minWidth: 0 }}>
+              <span className="who">{out ? "You're out this round" : r.stage === "hot" ? "Your pick (lose it if you get caught)" : "Your pick this round"}</span>
               <br />
-              <span className="name">{live ? live.name : out ? "—" : "None yet"}</span>
+              <span className="name">{live ? live.name : out ? "0 pts this round" : "None yet"}</span>
+              {live && (
+                <span className="row" style={{ gap: 6, display: "inline-flex", marginLeft: 8 }}>
+                  <TierTag points={live.points} />
+                  <span className="pts live">+{live.points}</span>
+                </span>
+              )}
             </span>
-            {live && (
-              <span className="row" style={{ gap: 6 }}>
-                <TierTag points={live.points} />
-                <span className="pts live">{live.points}</span>
-              </span>
-            )}
+            <span className="my-score" aria-label={`Your score ${myTotal}, rank ${myRank}`}>
+              <small>Score</small>
+              <b>{myTotal}</b>
+              <small>#{myRank} of {m.order.length}</small>
+            </span>
           </div>
           {matches.length > 0 && (
             <div className="typeahead" role="listbox" aria-label="Matching players">
@@ -221,11 +200,13 @@ export function Dock({
       )}
       <div className="reactions" role="group" aria-label="Reactions">
         {emotes.map((e) => (
-          <button key={e} type="button" onClick={() => room.react(e)}>
-            {e}
+          <button key={e} type="button" onClick={() => room.react(e)} aria-label={EMOTE_LABEL[e]}>
+            <span className="ico">{EMOTE_ICON[e]}</span>
+            <span className="lbl">{EMOTE_LABEL[e]}</span>
           </button>
         ))}
       </div>
+      <PlayLog items={log} people={people} />
     </footer>
   );
 }

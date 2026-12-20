@@ -1,9 +1,10 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Bank } from "../data/bank";
 import { dealDeck } from "../data/deck";
-import { Match, type Rng } from "../engine/match";
+import { Match, penaltyTotal, shuffle, type Rng } from "../engine/match";
 import type { EngineEvent, Pick } from "../engine/types";
-import { GAME_CONFIG, type GameConfig } from "../shared/config";
+import { GAME_CONFIG, openingTurnMs, type GameConfig } from "../shared/config";
+import { COURTS, isCourt, type CourtId, type CourtSetting } from "../shared/courts";
 import {
   EMOTES,
   sanitizeProfile,
@@ -74,6 +75,12 @@ export class Room {
   private lostPick: Pick | null = null;
   /** Next practice-bot move, folded into the room's single timer. */
   private botPlan: { seat: string; turnId: number; at: number; stall: boolean } | null = null;
+  /** Host's court choice; "random" gives every round a different court. */
+  courtSetting: CourtSetting = "random";
+  private lobbyCourt: CourtId;
+  private courtPlan: CourtId[] = [];
+  /** The host paused a practice game. */
+  private manualPause = false;
 
   constructor(
     code: string,
@@ -86,6 +93,7 @@ export class Room {
   ) {
     this.code = code;
     this.lastActivity = clock.now();
+    this.lobbyCourt = COURTS[Math.floor(this.rng() * COURTS.length)].id;
   }
 
   // ---------------------------------------------------------------- membership
@@ -174,7 +182,59 @@ export class Room {
     return { ok: true };
   }
 
-  private humansConnected() {
+  /** Host picks the court between games. */
+  setCourt(personId: string, setting: CourtSetting) {
+    if (personId !== this.hostId) return;
+    if (this.match && this.match.phase !== "results") return;
+    if (setting !== "random" && !isCourt(setting)) return;
+    this.courtSetting = setting;
+    if (setting !== "random") this.lobbyCourt = setting;
+    this.broadcast();
+  }
+
+  /** Practice pause: only when everyone else on the court is a bot. */
+  private canPause(personId: string): boolean {
+    const m = this.match;
+    if (!m || m.phase === "results" || personId !== this.hostId) return false;
+    if (m.pausedAt !== null && !this.manualPause) return false;
+    return m.order.every((s) => s === personId || this.people.get(s)?.bot);
+  }
+
+  togglePause(personId: string): { ok: boolean; error?: string } {
+    const m = this.match;
+    if (!m || !this.canPause(personId)) return { ok: false, error: "You can only pause a practice game with bots." };
+    const now = this.clock.now();
+    if (m.pausedAt !== null) {
+      this.manualPause = false;
+      this.handleEngineEvents(m.resume(now));
+    } else {
+      this.manualPause = true;
+      this.handleEngineEvents(m.pause(now));
+    }
+    this.schedule();
+    this.broadcast();
+    return { ok: true };
+  }
+
+  /** Someone taps Exit. In the lobby they free their spot; mid-game they count as gone. */
+  leave(personId: string) {
+    const p = this.people.get(personId);
+    if (!p) return;
+    const now = this.clock.now();
+    if (!this.match) {
+      this.people.delete(personId);
+      this.pushEvent({ kind: "left", seq: 0, at: now, person: personId });
+      if (this.hostId === personId) this.hostId = "";
+      this.transferHostIfNeeded();
+      this.broadcast();
+      return;
+    }
+    p.connections = 0;
+    p.ready = false;
+    this.onConnectionChange(p, now);
+  }
+
+  humansConnected() {
     return [...this.people.values()].filter((p) => !p.bot && p.connections > 0).length;
   }
 
@@ -245,7 +305,7 @@ export class Room {
 
   private transferHostIfNeeded() {
     const host = this.people.get(this.hostId);
-    if (host && host.connections > 0) return;
+    if (host && host.connections > 0 && !host.bot) return;
     const next = [...this.people.values()]
       .filter((p) => p.connections > 0 && !p.bot)
       .sort((a, b) => Number(b.seated) - Number(a.seated) || a.joinedAt - b.joinedAt)[0];
@@ -290,6 +350,14 @@ export class Room {
     this.predictions.clear();
     this.lostPick = null;
     this.aloneUntil = null;
+    this.manualPause = false;
+    const ids = COURTS.map((c) => c.id);
+    this.courtPlan = questions.map(() => this.courtSetting as CourtId);
+    if (this.courtSetting === "random") {
+      // No court twice in a row.
+      const order = shuffle(ids.filter((c) => c !== this.lobbyCourt), this.rng);
+      this.courtPlan = questions.map((_, i) => order[i % order.length]);
+    }
     this.log?.write({ type: "match_start", room: this.code, at: now, seats: seats.length, dataVersion: this.bank.meta.version, questions: questions.map((q) => q.id) });
     this.handleEngineEvents(this.match.log.slice());
     this.schedule();
@@ -318,7 +386,8 @@ export class Room {
     this.advance(now, false);
     const res = this.match.submit(personId, turnId, requestId, String(text ?? "").slice(0, 60), now, confirmPlayerId);
     if (!res.ok) {
-      return { ok: false, code: res.code, message: this.names(res.message), suggestion: res.suggestion };
+      if (res.penalty) this.broadcast();
+      return { ok: false, code: res.code, message: this.names(res.message), suggestion: res.suggestion, penalty: res.penalty };
     }
     this.handleEngineEvents(res.events);
     this.advance(now, false);
@@ -422,7 +491,7 @@ export class Room {
       }
     } else if (this.aloneUntil !== null) {
       this.aloneUntil = null;
-      this.handleEngineEvents(m.resume(now));
+      if (!this.manualPause) this.handleEngineEvents(m.resume(now));
     }
     this.schedule();
   }
@@ -558,19 +627,24 @@ export class Room {
       dataVersion: this.bank.meta.version,
       coverageLabel: this.bank.meta.coverageLabel,
       matchesPlayed: this.matchesPlayed,
+      courtSetting: this.courtSetting,
+      court: this.lobbyCourt,
     };
     if (!m) return { ...base, phase: "lobby", match: null };
+    base.court = this.courtPlan[Math.min(m.round.index, this.courtPlan.length - 1)] ?? this.lobbyCourt;
     const r = m.round;
     const preds = this.predictions.get(r.turnId);
     const lineups: Record<string, SlotView[]> = {};
     const totals: Record<string, number> = {};
+    const penalties: Record<string, number> = {};
     for (const s of m.order) {
       lineups[s] = m.lineups[s].filter(Boolean).map((slot) => ({
         round: slot.round,
         prompt: m.questions[slot.round].prompt,
         pick: slot.pick ? pickView(slot.pick) : null,
       }));
-      totals[s] = m.lineups[s].reduce((a, slot) => a + (slot?.pick?.points ?? 0), 0);
+      penalties[s] = penaltyTotal(m.penalties[s]);
+      totals[s] = m.lineups[s].reduce((a, slot) => a + (slot?.pick?.points ?? 0), 0) - penalties[s];
     }
     const results = m.phase === "results";
     return {
@@ -590,6 +664,10 @@ export class Room {
           turnId: r.turnId,
           catchAt: r.catchAt,
           openingDeadline: r.stage === "opening" ? r.deadline : null,
+          openingTurnMs: m.cfg.openingTurnMsByRoomSize[m.order.length] ?? openingTurnMs(m.order.length),
+          safeUntil: r.stage === "hot" ? r.catchAt + m.cfg.minTurnMs : null,
+          lap: r.stage === "hot" && r.survivors.length ? Math.min(m.cfg.maxExtraLaps, Math.floor(r.hotPasses / r.survivors.length) + 1) : null,
+          laps: m.cfg.maxExtraLaps,
           hotStartedAt: r.hotStartedAt,
           finalLap: m.finalLap,
           live: Object.fromEntries(m.order.map((s) => [s, r.live[s] ? pickView(r.live[s]!) : null])),
@@ -599,6 +677,7 @@ export class Room {
           lostPick: this.lostPick ? pickView(this.lostPick) : null,
           endReason: r.endReason,
           recapEndsAt: r.recapEndsAt,
+          endedAt: r.endedAt,
           predictions: {
             survive: preds ? [...preds.values()].filter((c) => c === "survive").length : 0,
             caught: preds ? [...preds.values()].filter((c) => c === "caught").length : 0,
@@ -607,9 +686,12 @@ export class Room {
         },
         lineups,
         totals,
+        penalties,
         standings: results ? m.standings() : null,
         awards: results ? awards(m) : null,
         paused: m.pausedAt !== null,
+        manualPause: this.manualPause && m.pausedAt !== null,
+        canPause: this.canPause(personId),
         aloneUntil: this.aloneUntil,
         abandoned: m.abandoned,
       },

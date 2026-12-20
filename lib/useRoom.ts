@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import type { ClientToServer, Emote, JoinAck, Profile, RoomEvent, RoomView, ServerToClient, SubmitAck } from "@/src/shared/protocol";
+import type { CourtSetting } from "@/src/shared/courts";
 import { loadToken, saveToken } from "./storage";
 
 type Sock = Socket<ServerToClient, ClientToServer>;
@@ -25,6 +26,9 @@ export interface RoomApi {
   dispute: (round: number, seat: string, note: string) => Promise<boolean>;
   addBot: () => Promise<{ ok: boolean; error?: string }>;
   removeBot: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  setCourt: (court: CourtSetting) => void;
+  togglePause: () => Promise<{ ok: boolean; error?: string }>;
+  leave: () => void;
 }
 
 let reqCounter = 0;
@@ -168,5 +172,18 @@ export function useRoom(code: string, profile: Profile | null, onCreated?: (code
     (id: string) => new Promise<{ ok: boolean; error?: string }>((resolve) => sockRef.current?.emit("bot:remove", { id }, resolve) ?? resolve({ ok: false })),
     [],
   );
-  return { view, conn, error, now, onEvent, submit, start, react, predict, ready, updateProfile, dispute, addBot, removeBot };
+  const setCourt = useCallback((court: CourtSetting) => sockRef.current?.emit("room:court", { court }), []);
+  const togglePause = useCallback(
+    () => new Promise<{ ok: boolean; error?: string }>((resolve) => sockRef.current?.emit("match:pause", resolve) ?? resolve({ ok: false })),
+    [],
+  );
+  const leave = useCallback(() => {
+    const s = sockRef.current;
+    if (!s) return;
+    s.emit("room:leave");
+    const c = viewRef.current?.code;
+    if (c) saveToken(c, "");
+    setTimeout(() => s.close(), 150);
+  }, []);
+  return { view, conn, error, now, onEvent, submit, start, react, predict, ready, updateProfile, dispute, addBot, removeBot, setCourt, togglePause, leave };
 }

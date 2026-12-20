@@ -51,7 +51,7 @@ function setup() {
   const snaps = new Map<string, RoomView>();
   const events: RoomEvent[] = [];
   const log = memoryLog();
-  const room = new Room("TEST", bank, { snapshot: (id, v) => snaps.set(id, v), event: (e) => events.push(e) }, fc.clock, () => 0.5, log);
+  const room = new Room("TEST", bank, { snapshot: (id, v) => snaps.set(id, v), event: (e) => events.push(e) }, fc.clock, () => 0.5, log, { firstPromptPreviewMs: 3000, recapRevealMs: 2500 });
   return { fc, snaps, events, room, log };
 }
 
@@ -217,6 +217,59 @@ describe("room", () => {
     for (let i = 0; i < 30 && room.match!.phase !== "results"; i++) fc.run(2000);
     expect(room.match!.abandoned).toBe(true);
     expect(room.isIdle(fc.get() + 10 * 60_000, 60_000)).toBe(true);
+  });
+
+  it("host can pause and resume a practice game with only bots", () => {
+    const { room, fc } = setup();
+    const a = room.join(prof("Richard"));
+    room.addBot(a.personId!);
+    room.addBot(a.personId!);
+    room.startMatch(a.personId!);
+    fc.run(6001);
+    expect(room.view(a.personId!).match!.canPause).toBe(true);
+    expect(room.togglePause(a.personId!).ok).toBe(true);
+    const turn = room.view(a.personId!).match!.round.turnId;
+    fc.run(120_000);
+    const v = room.view(a.personId!);
+    expect(v.match!.manualPause).toBe(true);
+    expect(v.match!.round.turnId).toBe(turn); // nothing moved while paused
+    expect(room.togglePause(a.personId!).ok).toBe(true);
+    expect(room.view(a.personId!).match!.paused).toBe(false);
+  });
+
+  it("can't pause a game with other humans", () => {
+    const { room, fc } = setup();
+    const a = room.join(prof("Richard"));
+    room.join(prof("Maya"));
+    room.startMatch(a.personId!);
+    fc.run(6001);
+    expect(room.togglePause(a.personId!).ok).toBe(false);
+  });
+
+  it("plans a different court each round on random, or the host's pick", () => {
+    const { room } = setup();
+    const a = room.join(prof("Richard"));
+    room.join(prof("Maya"));
+    room.setCourt(a.personId!, "space");
+    expect(room.view(a.personId!).court).toBe("space");
+    room.startMatch(a.personId!);
+    expect(room.view(a.personId!).court).toBe("space");
+    const { room: r2 } = setup();
+    const c = r2.join(prof("Richard"));
+    r2.join(prof("Maya"));
+    const lobbyCourt = r2.view(c.personId!).court;
+    r2.startMatch(c.personId!);
+    expect(r2.view(c.personId!).court).not.toBe(lobbyCourt);
+  });
+
+  it("leaving the lobby frees the spot and hands off host", () => {
+    const { room } = setup();
+    const a = room.join(prof("Richard"));
+    const b = room.join(prof("Maya"));
+    room.leave(a.personId!);
+    const v = room.view(b.personId!);
+    expect(v.people.map((p) => p.nickname)).toEqual(["Maya"]);
+    expect(v.hostId).toBe(b.personId);
   });
 
   it("rate-limits reactions", () => {

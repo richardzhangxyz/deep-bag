@@ -50,6 +50,18 @@ export class RoomRegistry {
     return this.rooms.get(String(code ?? "").toUpperCase().trim());
   }
 
+  /** Live counts for the home page. */
+  stats() {
+    let playing = 0;
+    let courts = 0;
+    for (const r of this.rooms.values()) {
+      const n = r.humansConnected();
+      playing += n;
+      if (n) courts++;
+    }
+    return { playing, courts };
+  }
+
   sweep() {
     const now = this.clock.now();
     for (const [code, room] of this.rooms) {
@@ -112,6 +124,19 @@ export function attachSockets(io: IO, registry: RoomRegistry) {
     socket.on("bot:remove", (p, ack) => {
       const res = room && personId ? room.removeBot(personId, String(p?.id ?? "")) : { ok: false, error: "Not in a room." };
       if (typeof ack === "function") ack(res);
+    });
+    socket.on("room:court", (p) => room && personId && room.setCourt(personId, p?.court));
+    socket.on("match:pause", (ack) => {
+      const res = room && personId ? room.togglePause(personId) : { ok: false, error: "Not in a room." };
+      if (typeof ack === "function") ack(res);
+    });
+    socket.on("room:leave", () => {
+      if (!room || !personId) return;
+      room.leave(personId);
+      socket.leave(`r:${room.code}`);
+      socket.leave(`p:${room.code}:${personId}`);
+      room = null;
+      personId = null;
     });
     socket.on("rematch:ready", (p) => room && personId && room.setReady(personId, !!p?.ready));
     socket.on("dispute", (p, ack) => {

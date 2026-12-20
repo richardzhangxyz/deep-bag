@@ -96,7 +96,7 @@ export type EngineEvent =
 
 export type SubmitResult =
   | { ok: true; pick: Pick; replaced: Pick | null; events: EngineEvent[] }
-  | { ok: false; code: SubmitError; message: string; suggestion?: { playerId: string; name: string } };
+  | { ok: false; code: SubmitError; message: string; suggestion?: { playerId: string; name: string }; penalty?: number };
 
 export type SubmitError =
   | "not_your_turn"
@@ -118,6 +118,8 @@ export type SubmitError =
 export interface Standing {
   seat: string;
   total: number;
+  /** Points lost to wrong answers (already subtracted from total). */
+  penalty: number;
   filled: number;
   best: number;
   rank: number;

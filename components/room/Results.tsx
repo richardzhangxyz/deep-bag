@@ -13,7 +13,9 @@ export function Results({
   onReady,
   onStart,
   onDispute,
+  onExit,
 }: {
+  onExit: () => void;
   view: RoomView;
   nick: Nick;
   people: Map<string, PersonView>;
@@ -28,20 +30,22 @@ export function Results({
   const [tab, setTab] = useState<"standings" | "fives">("standings");
   const aw = m.awards!;
   return (
-    <footer className="dock" style={{ maxHeight: "70dvh", overflowY: "auto" }}>
-      <div className="card" style={{ display: "grid", gap: 10 }}>
+    <footer className="dock results-dock">
+      <div className="card results-card">
         {m.abandoned ? (
           <h2 style={{ margin: 0 }}>Game ended early. No winner this time.</h2>
         ) : (
           <div className="podium">
+            <div className="podium-over">Game over</div>
             <div className="podium-title">Deepest Bag</div>
             <div className="podium-row">
               {aw.deepestBag.map((seat) => {
                 const p = people.get(seat);
                 return p ? (
                   <div key={seat} className="podium-one">
-                    <PixelAvatar avatar={p.avatar} jersey={p.jerseyColor} number={p.jerseyNumber} crop="full" scale={3} pose="cheer" />
+                    <PixelAvatar avatar={p.avatar} jersey={p.jerseyColor} number={p.jerseyNumber} crop="full" scale={2} pose="cheer" />
                     <b>{p.nickname}</b>
+                    <span className="podium-pts">{m.standings!.find((x) => x.seat === seat)?.total ?? 0} pts</span>
                   </div>
                 ) : null;
               })}
@@ -75,11 +79,11 @@ export function Results({
                     <b>{p?.nickname}</b> {p?.wins ? <small>· {p.wins} session win{p.wins > 1 ? "s" : ""}</small> : null}
                     <br />
                     <small className="evidence">
-                      {s.filled}/5 filled{best ? ` · best pull: ${best.name} (${best.points})` : ""}
+                      {s.filled}/5 filled{best ? ` · best: ${best.name} (${best.points})` : ""}{s.penalty ? ` · −${s.penalty} wrong names` : ""}
                       {p && p.calls.total ? ` · calls ${p.calls.right}/${p.calls.total}` : ""}
                     </small>
                   </span>
-                  <span className="pts banked" style={{ fontSize: 22 }}>{s.total}</span>
+                  <span className="pts banked">{s.total}</span>
                 </div>
               );
             })}
@@ -94,6 +98,7 @@ export function Results({
       {isHost && readyCount >= 2 && readyCount < view.people.filter((p) => p.connected).length && (
         <button className="btn secondary" onClick={() => void onStart()}>Start now with {readyCount}</button>
       )}
+      <button className="btn ghost small" onClick={onExit}>Exit to home</button>
     </footer>
   );
 }

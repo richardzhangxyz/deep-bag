@@ -1,16 +1,19 @@
 "use client";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { BallMark, Logo } from "@/components/Logo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ProfileEditor } from "@/components/ProfileEditor";
 import { setMood, startMusic, stopMusic } from "@/lib/music";
 import { setMuted, sfx, unlockAudio } from "@/lib/sound";
 import { defaultProfile, loadProfile, loadSettings, saveProfile, saveSettings, type Settings } from "@/lib/storage";
-import { HEAT_LABEL, heatLevel, useNow } from "@/lib/useNow";
+import { heatLevel, useNow } from "@/lib/useNow";
 import { useRoom } from "@/lib/useRoom";
 import { PASS_LABEL, tierFor } from "@/src/shared/passes";
-import { EMOTES, type PersonView, type Profile, type RoomEvent } from "@/src/shared/protocol";
+import { EMOTE_ICON, EMOTES, type PersonView, type Profile, type RoomEvent } from "@/src/shared/protocol";
 import { Dock } from "./Dock";
+import { RoundPips, TurnClock, type LogItem } from "./Hud";
 import { Lobby } from "./Lobby";
 import { Recap } from "./Recap";
 import { Results } from "./Results";
@@ -45,10 +48,8 @@ export default function RoomClient({ code }: { code: string }) {
   if (!profile) {
     return (
       <main className="home">
-        <h1>
-          Deep <span>Bag</span>
-        </h1>
-        <p className="tag">{code === "new" ? "Set up your player, then invite friends." : `Joining room ${code}`}</p>
+        <div style={{ marginTop: 18 }}><Logo size={34} /></div>
+        <p className="tag" style={{ marginTop: 14 }}>{code === "new" ? "Set up your player, then invite friends." : `Joining room ${code}`}</p>
         <div className="stack">
           {draft && <ProfileEditor value={draft} onChange={setDraft} />}
           <button
@@ -72,9 +73,7 @@ export default function RoomClient({ code }: { code: string }) {
   if (room.conn === "error") {
     return (
       <main className="home">
-        <h1>
-          Deep <span>Bag</span>
-        </h1>
+        <div style={{ marginTop: 18, marginBottom: 18 }}><Logo size={34} /></div>
         <div className="card stack" style={{ textAlign: "center" }}>
           <p>{room.error}</p>
           <Link className="btn" href="/">Back home</Link>
@@ -86,7 +85,9 @@ export default function RoomClient({ code }: { code: string }) {
   if (!view || !settings) {
     return (
       <main className="home">
-        <p className="tag" style={{ marginTop: "40vh" }}>Walking onto the court…</p>
+        <div style={{ marginTop: "34vh" }}><Logo size={30} /></div>
+        <p className="tag" style={{ marginTop: 16 }}>Walking onto the court…</p>
+        <p className="footnote" style={{ marginTop: 0 }}>First visit in a while? The server can take up to a minute to wake up.</p>
       </main>
     );
   }
@@ -121,6 +122,10 @@ function RoomScreen({
   const [showDef, setShowDef] = useState(false);
   const [skipRecapRound, setSkipRecapRound] = useState<number | null>(null);
   const [showMenu, setShowMenu] = useState(false);
+  const [confirmExit, setConfirmExit] = useState(false);
+  const [log, setLog] = useState<LogItem[]>([]);
+  const router = useRouter();
+  const addLog = useCallback((it: Omit<LogItem, "id">) => setLog((l) => [...l.slice(-79), { ...it, id: Date.now() + Math.random() }]), []);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seen = useRef(0);
 
@@ -136,8 +141,9 @@ function RoomScreen({
       switch (e.kind) {
         case "pass": {
           const tier = tierFor(e.points);
-          setTicker((tk) => [...tk.slice(-3), { id: e.seq, text: e.name, who: nick(e.from) }]);
-          setTimeout(() => setTicker((tk) => tk.filter((x) => x.id !== e.seq)), 12000);
+          setTicker((tk) => [...tk.slice(-1), { id: e.seq, text: e.name, who: nick(e.from) }]);
+          setTimeout(() => setTicker((tk) => tk.filter((x) => x.id !== e.seq)), 15000);
+          addLog({ kind: "pass", who: e.from, text: `passed with ${e.name}${e.replaced ? " (new pick)" : ""} ·`, pts: e.points });
           flash({ big: e.name, sub: `${nick(e.from)} · ${e.points} pts · ${PASS_LABEL[e.passType]}` });
           if (tier.label === "Legendary") sfx.legendary();
           else sfx.accept();
@@ -148,18 +154,22 @@ function RoomScreen({
         }
         case "openingTimeout":
           sfx.reject();
-          flash({ big: `${nick(e.seat)} ran out of time`, sub: "Empty chair this round" });
+          flash({ big: `${nick(e.seat)} ran out of time`, sub: "Out for this round · scores 0" });
+          addLog({ kind: "out", who: e.seat, text: "ran out of time · 0 this round" });
           break;
         case "hotStart":
           flash({ big: "Hot ball!", sub: "The clock is hidden now. Keep it moving." }, 1800);
+          addLog({ kind: "info", text: "🔥 Hot ball: the clock is hidden" });
           break;
         case "finalLap":
           flash({ big: "Final lap", sub: "Everyone gets one more pass" }, 1800);
+          addLog({ kind: "info", text: "Final lap" });
           break;
         case "buzzer":
           if (e.reason === "caught") {
             sfx.buzzer();
-            flash({ big: `${nick(e.holder)} got caught!`, sub: e.lostName ? `Loses ${e.lostName}` : "No pick to lose" }, 2400);
+            flash({ big: `${nick(e.holder)} got caught!`, sub: e.lostName ? `Loses ${e.lostName} · 0 this round` : "0 this round" }, 2400);
+            addLog({ kind: "caught", who: e.holder ?? undefined, text: `got caught holding the ball${e.lostName ? `, loses ${e.lostName}` : ""}` });
           } else {
             sfx.cheer();
             flash({ big: e.reason === "finalLapComplete" ? "Everyone survived!" : e.reason === "poolExhausted" ? "Pool exhausted!" : "Round over", sub: "Picks banked" }, 2200);
@@ -167,16 +177,38 @@ function RoomScreen({
           break;
         case "roundPreview":
           sfx.pop();
+          addLog({ kind: "info", text: `Round ${e.round + 1}: ${e.prompt}` });
           break;
         case "reaction":
           sfx.pop();
+          addLog({ kind: "react", who: e.from, text: `${EMOTE_ICON[e.emote] ?? ""} ${e.emote}` });
           break;
         case "matchEnd":
           sfx.cheer();
           break;
       }
     });
-  }, [room, nick, flash]);
+  }, [room, nick, flash, addLog]);
+
+  // Round winner: announce once the round ends (their shot plays on the court).
+  const announced = useRef(-1);
+  useEffect(() => {
+    if (!r || r.stage !== "done" || view.phase === "results" || announced.current === r.index) return;
+    announced.current = r.index;
+    let best: string | null = null;
+    for (const s of m!.order) {
+      const pk = r.live[s];
+      if (pk && !r.out.includes(s) && r.caught !== s && (!best || pk.points > r.live[best]!.points)) best = s;
+    }
+    if (!best) return;
+    const pk = r.live[best]!;
+    const delay = Math.max(0, (r.endedAt ?? room.now()) + (r.caught ? 1500 : 700) + 1900 - room.now());
+    const id = setTimeout(() => {
+      flash({ big: `${nick(best)} wins the round!`, sub: `${pk.name} · ${pk.points} pts` }, 2400);
+      addLog({ kind: "win", who: best!, text: `won round ${r.index + 1} with ${pk.name} ·`, pts: pk.points });
+    }, delay);
+    return () => clearTimeout(id);
+  }, [r, m, view.phase, nick, flash, addLog, room]);
 
   // Heartbeat + dribble tempo as heat builds.
   const heat = r?.stage === "hot" ? heatLevel(r.hotStartedAt, t) : 0;
@@ -193,7 +225,7 @@ function RoomScreen({
   }, [musicOn]);
   useEffect(() => {
     if (!heat || settings.muted) return;
-    const id = setInterval(() => (heat >= 3 ? sfx.heartbeat() : sfx.dribble()), Math.max(320, 1100 - heat * 160));
+    const id = setInterval(() => sfx.dribble(), Math.max(600, 1100 - heat * 100));
     return () => clearInterval(id);
   }, [heat, settings.muted]);
 
@@ -217,7 +249,13 @@ function RoomScreen({
     }
   };
 
-  const inRecap = view.phase === "recap" && r && skipRecapRound !== r.index;
+  // Let the round-winner's shot play on the court before the recap sheet slides up.
+  const inRecap = view.phase === "recap" && r && skipRecapRound !== r.index && t >= (r.endedAt ?? 0) + 4400;
+  const exit = () => {
+    room.leave();
+    stopMusic();
+    router.push("/");
+  };
   const preview = r?.stage === "preview" && view.phase === "preview";
 
   return (
@@ -225,34 +263,45 @@ function RoomScreen({
         unlockAudio();
         if (musicOn) startMusic();
       }}>
-      {m?.paused && (
+      {m?.paused && !m.manualPause && (
         <div className="paused-banner" role="status">
           Waiting for friends to reconnect… {m.aloneUntil ? Math.max(0, Math.ceil((m.aloneUntil - t) / 1000)) : ""}s
         </div>
       )}
       <header className="topbar">
         <div className="meta">
-          <span className="row" style={{ gap: 6 }}>
-            {r && view.phase !== "results" ? <span className="round-pill">Round {r.index + 1}/{r.total}</span> : <span className="round-pill">Room {view.code}</span>}
-            <span>{r && view.phase !== "results" ? r.family : `${view.people.filter((p) => p.connected).length} on court`}</span>
+          <span className="row" style={{ gap: 8, minWidth: 0 }}>
+            <Link href="/" className="mini-logo" aria-label="Deep Bag home" onClick={(e) => { e.preventDefault(); setConfirmExit(true); }}>
+              <BallMark size={24} />
+            </Link>
+            {r && view.phase !== "results" && view.phase !== "lobby" ? <RoundPips index={r.index} total={r.total} /> : <span className="round-pill">Room {view.code}</span>}
           </span>
           <span className="row" style={{ gap: 6 }}>
-            {m && <button className="icon-btn" onClick={() => setShowTaken(true)} aria-label="Taken names">📋 {r?.taken.length ?? 0}</button>}
+            {m?.canPause && (
+              <button className="icon-btn" onClick={() => void room.togglePause()} aria-label={m.manualPause ? "Resume" : "Pause"}>{m.manualPause ? "▶️" : "⏸️"}</button>
+            )}
+            {m && <button className="icon-btn" onClick={() => setShowTaken(true)} aria-label="Taken names and play-by-play">📋 {r?.taken.length ?? 0}</button>}
             <button className="icon-btn" onClick={() => toggle("muted")} aria-label={settings.muted ? "Unmute" : "Mute"}>{settings.muted ? "🔇" : "🔊"}</button>
             <button className="icon-btn" onClick={() => setShowMenu((v) => !v)} aria-label="Settings" aria-expanded={showMenu}>⚙️</button>
+            <button className="icon-btn exit-btn" onClick={() => setConfirmExit(true)} aria-label="Exit game">Exit</button>
           </span>
         </div>
         {r && view.phase !== "results" && view.phase !== "lobby" ? (
-          <button className="prompt" onClick={() => setShowDef((v) => !v)} aria-expanded={showDef}>
-            {r.prompt}
-            <small>{showDef ? r.definition : `Tap for the exact rule · ${view.coverageLabel}`}</small>
-          </button>
+          <>
+            <button className="prompt" onClick={() => setShowDef((v) => !v)} aria-expanded={showDef}>
+              <span className="prompt-family">{r.family}</span>
+              {r.prompt}
+              {showDef ? <small>{r.definition}</small> : <small className="rule-link">ⓘ Exact rule</small>}
+            </button>
+            <TurnClock view={view} t={t} nick={nick} />
+          </>
         ) : null}
         {showMenu && (
-          <div className="card" style={{ position: "absolute", right: 12, top: "100%", zIndex: 20, display: "grid", gap: 8, minWidth: 220 }}>
+          <div className="card menu-card">
             <label className="row"><input type="checkbox" checked={settings.music} onChange={() => toggle("music")} /> Background music</label>
             <label className="row"><input type="checkbox" checked={settings.reducedMotion} onChange={() => toggle("reducedMotion")} /> Reduced motion</label>
             <button className="btn small secondary" onClick={invite}>Invite friends</button>
+            <button className="btn small ghost" onClick={() => setConfirmExit(true)}>Exit to home</button>
             <small style={{ color: "var(--muted)" }}>Data v{view.dataVersion} · {view.coverageLabel}. Points are an estimated Deep Bag score, not crowd data.</small>
           </div>
         )}
@@ -276,27 +325,54 @@ function RoomScreen({
         {preview && r && (
           <div className="overlay center" style={{ background: "#0007" }}>
             <div className="card preview-card">
-              {r.index === 0 && <div className="rule">Name a player to pass. Your latest pick counts. Get caught with the ball and lose that pick.</div>}
-              <div style={{ color: "var(--muted)", fontWeight: 800, marginBottom: 6 }}>Round {r.index + 1} · {r.family}</div>
+              <div className="preview-round">Round {r.index + 1} of {r.total} · {r.family}</div>
               <div className="q">{r.prompt}</div>
-              <div style={{ color: "var(--muted)", fontSize: 13, marginTop: 8 }}>{view.coverageLabel}</div>
+              {r.index === 0 && (
+                <ul className="rule">
+                  <li>When the ball reaches you, name a player who fits.</li>
+                  <li>Deeper cuts score more. Wrong names cost 2.</li>
+                  <li>Holding the ball at the buzzer = 0 this round.</li>
+                </ul>
+              )}
+              <div className="preview-go">Tip-off in {Math.max(0, Math.ceil((r.previewEndsAt - t) / 1000))}…</div>
             </div>
           </div>
         )}
       </section>
 
       {view.phase === "lobby" ? (
-        <Lobby view={view} onStart={room.start} onAddBot={room.addBot} onRemoveBot={room.removeBot} onInvite={invite} profile={profile} setProfile={(p) => { setProfile(p); saveProfile(p); room.updateProfile(p); }} />
+        <Lobby view={view} onStart={room.start} onAddBot={room.addBot} onRemoveBot={room.removeBot} onCourt={room.setCourt} onInvite={invite} profile={profile} setProfile={(p) => { setProfile(p); saveProfile(p); room.updateProfile(p); }} />
       ) : view.phase === "results" ? (
-        <Results view={view} nick={nick} people={people} onReady={room.ready} onStart={room.start} onDispute={room.dispute} />
+        <Results view={view} nick={nick} people={people} onReady={room.ready} onStart={room.start} onDispute={room.dispute} onExit={() => setConfirmExit(true)} />
       ) : (
-        <Dock view={view} t={t} nick={nick} seated={seated} heat={heat} heatLabel={HEAT_LABEL[heat]} room={room} emotes={EMOTES} />
+        <Dock view={view} t={t} nick={nick} seated={seated} room={room} emotes={EMOTES} people={people} log={log} />
       )}
 
       {inRecap && r && m && (
         <Recap view={view} nick={nick} people={people} t={t} onSkip={() => setSkipRecapRound(r.index)} onDispute={room.dispute} />
       )}
-      {showTaken && r && <TakenDrawer round={r} nick={nick} onClose={() => setShowTaken(false)} />}
+      {showTaken && r && <TakenDrawer round={r} nick={nick} log={log} people={people} onClose={() => setShowTaken(false)} />}
+      {m?.manualPause && (
+        <div className="overlay center pause-overlay">
+          <div className="card pause-card">
+            <div className="pause-title">Paused</div>
+            <p>Take your time. The bots will wait.</p>
+            <button className="btn" onClick={() => void room.togglePause()}>Resume</button>
+          </div>
+        </div>
+      )}
+      {confirmExit && (
+        <div className="overlay center" onClick={() => setConfirmExit(false)}>
+          <div className="card pause-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Exit game">
+            <div className="pause-title">Leave this game?</div>
+            <p>{m && view.phase !== "results" && seated ? "Your spot on the court will go empty for the rest of the game." : "You can come back with the same link."}</p>
+            <div className="row" style={{ justifyContent: "center" }}>
+              <button className="btn secondary" onClick={() => setConfirmExit(false)}>Stay</button>
+              <button className="btn" onClick={exit}>Exit</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

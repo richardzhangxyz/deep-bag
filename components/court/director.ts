@@ -27,6 +27,10 @@ export class Director {
   flight: { from: string; to: string; type: PassType; release: number; catchAt: number } | null = null;
   deadBallAt: number | null = null;
   deadBallSeat: string | null = null;
+  /** When the round ended (server time), for the winner's shot. */
+  buzzAt: number | null = null;
+  /** The round winner's celebration shot at the hoop. */
+  shot: { round: number; seat: string; at: number; kind: "dunk" | "layup" | "three" } | null = null;
 
   seat(id: string): SeatAnim {
     let s = this.seats.get(id);

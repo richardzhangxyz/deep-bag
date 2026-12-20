@@ -3,8 +3,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { courtSeats } from "@/lib/seats";
 import { heatLevel } from "@/lib/useNow";
 import { tierFor } from "@/src/shared/passes";
-import type { PersonView, RoomEvent, RoomView } from "@/src/shared/protocol";
-import { Director, WINDUP_MS } from "./director";
+import { EMOTE_ICON, EMOTE_LABEL, type Emote, type PersonView, type RoomEvent, type RoomView } from "@/src/shared/protocol";
+import { sfx } from "@/lib/sound";
+import { Director, WINDUP_MS, clamp01, easeInOut } from "./director";
 import { drawLive, layoutFor, renderBackdrop, type Layout } from "./pixel/scene";
 import { INK, drawBall, inkOn, px, stampPlayer, type Expr, type PoseName } from "./pixel/sprites";
 
@@ -92,6 +93,7 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
             director.seat(e.seat).timeoutAt = t;
             break;
           case "buzzer":
+            director.buzzAt = e.at;
             if (e.holder) {
               director.seat(e.holder).caughtAt = e.at;
               director.deadBallAt = e.at;
@@ -109,7 +111,7 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
             director.seat(e.from).reaction = { emote: e.emote, at: t };
             // One bubble per person at a time; the newest replaces the last.
             setBubbles((bs) => [...bs.filter((b) => b.seat !== e.from), { id: e.seq, seat: e.from, emote: e.emote }]);
-            setTimeout(() => setBubbles((bs) => bs.filter((b) => b.id !== e.seq)), 1800);
+            setTimeout(() => setBubbles((bs) => bs.filter((b) => b.id !== e.seq)), 3200);
             break;
           case "joined":
             director.seat(e.person).enteredAt = t;
@@ -128,7 +130,8 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
   const live = useRef({ view, placed, progress });
   live.current = { view, placed, progress };
 
-  const backdrop = useMemo(() => (L && typeof document !== "undefined" ? renderBackdrop(L, progress) : null), [L, progress]);
+  const court = view.court;
+  const backdrop = useMemo(() => (L && typeof document !== "undefined" ? renderBackdrop(L, progress, court) : null), [L, progress, court]);
 
   useEffect(() => {
     const cv = canvas.current;
@@ -147,13 +150,30 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
       const heat = rd?.stage === "hot" ? heatLevel(rd.hotStartedAt, t) : 0;
       const reduced = director.reducedMotion;
       c.drawImage(backdrop, 0, 0);
-      drawLive(c, L, prog, t, reduced);
+      drawLive(c, L, prog, t, reduced, court);
 
       const people = new Map(v.people.map((p) => [p.id, p]));
       const xOf = (id: string | null | undefined) => P.find((p) => p.id === id)?.x;
       const inPlay = rd && (rd.stage === "opening" || rd.stage === "hot");
       const next = nextReceiver(v, P.map((p) => p.id));
       const flight = director.flight && t < director.flight.catchAt + 40 ? director.flight : null;
+
+      // Round winner (best banked pick) takes a celebration shot: dunk, layup or three.
+      if (rd?.stage === "done" && v.phase !== "results" && (!director.shot || director.shot.round !== rd.index)) {
+        let best: string | null = null;
+        for (const p of P) {
+          const pk = rd.live[p.id];
+          if (pk && !rd.out.includes(p.id) && rd.caught !== p.id && (!best || pk.points > rd.live[best]!.points)) best = p.id;
+        }
+        if (best) {
+          const pts = rd.live[best]!.points;
+          const at = (director.buzzAt ?? t) + (rd.caught ? 1500 : 700);
+          director.shot = { round: rd.index, seat: best, at, kind: pts >= 75 ? "dunk" : pts >= 45 ? "three" : "layup" };
+          if (!reduced) setTimeout(() => sfx.cheer(), Math.max(0, at + SHOT.make - t));
+        } else director.shot = { round: rd.index, seat: "", at: 0, kind: "layup" };
+      }
+      if (rd?.stage !== "done") director.shot = null;
+      let shotBall: [number, number] | null = null;
 
       const order = [...P].sort((a, b) => a.y - b.y);
       for (const seat of order) {
@@ -284,50 +304,111 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
             expr = "happy";
           }
         }
+        let y = seat.y;
+        const shot = director.shot;
+        let shooting = false;
+        if (shot && shot.seat === seat.id && rd?.stage === "done" && v.phase !== "results") {
+          const e = t - shot.at;
+          if (e >= 0 && e < SHOT.end) {
+            shooting = true;
+            const [rx] = L.rim;
+            const side = seat.x < rx ? -1 : 1;
+            const tx = shot.kind === "three" ? Math.round(rx + side * L.W * 0.24) : rx + side * 9;
+            const ty = shot.kind === "three" ? L.horizon + Math.round((L.H - L.horizon) * 0.55) : L.horizon + 16;
+            const k = e < SHOT.back ? easeInOut(e / SHOT.run) : 1 - easeInOut((e - SHOT.back) / (SHOT.end - SHOT.back));
+            x = Math.round(seat.x + (tx - seat.x) * k);
+            y = Math.round(seat.y + (ty - seat.y) * k);
+            const fx: -1 | 0 | 1 = e < SHOT.back ? (tx > seat.x ? 1 : tx < seat.x ? -1 : 0) : tx > seat.x ? -1 : 1;
+            facing = e > SHOT.run && e < SHOT.back ? 0 : fx;
+            const jumpH = shot.kind === "dunk" ? 24 : shot.kind === "layup" ? 12 : 8;
+            if (e < SHOT.run) {
+              pose = "dribble";
+              phase = (e / 260) % 1;
+              expr = "focus";
+            } else if (e < SHOT.run + 600) {
+              const j = (e - SHOT.run) / 600;
+              lift = Math.round(Math.sin(j * Math.PI) * jumpH);
+              pose = shot.kind === "dunk" ? (j < 0.55 ? "cheer" : "hold") : j < 0.45 ? "windup" : "release";
+              expr = "focus";
+            } else if (e < SHOT.back) {
+              pose = "cheer";
+              expr = "happy";
+              lift = Math.round(Math.max(0, Math.sin((e / 1000) * 9)) * 4);
+            } else {
+              pose = "walk";
+              phase = (e / 250) % 1;
+              expr = "happy";
+            }
+            if (reduced) lift = 0;
+            // Ball path.
+            const handY = ty - 40;
+            const rel = SHOT.run + 300;
+            const [rimX, rimY] = L.rim;
+            if (e < SHOT.run) shotBall = null; // drawn by the dribble pose below
+            else if (shot.kind === "dunk") {
+              const peak = SHOT.run + 330;
+              if (e < peak) shotBall = [x, y - 44 - lift];
+              else if (e < SHOT.make) shotBall = [rimX, rimY - 6 + ((e - peak) / (SHOT.make - peak)) * 10];
+              else shotBall = dropBall(e - SHOT.make, rimX, rimY + 6, L.horizon + 8);
+            } else if (e < rel) shotBall = [x + side * -2, y - 42 - lift];
+            else if (e < SHOT.make) {
+              const f = clamp01((e - rel) / (SHOT.make - rel));
+              const sx = tx;
+              const sy = handY - 4;
+              const arc = shot.kind === "three" ? 40 : 14;
+              shotBall = [sx + (rimX - sx) * f, sy + (rimY - 6 - sy) * f - Math.sin(f * Math.PI) * arc];
+            } else shotBall = dropBall(e - SHOT.make, rimX, rimY - 6, L.horizon + 8);
+          }
+        }
         if (expr === "neutral" && ((t / 1000 + seat.x * 0.37) % 4) < 0.14) expr = "blink";
         const bob = !reduced && pose === "idle" && Math.floor(t / 600 + seat.x) % 2 === 0 ? 1 : 0;
 
         // Ground markers: holder ring pulses and heats up; next receiver gets a soft ring.
         if (isHolder) {
           const hot = heat >= 3 && Math.floor(t / 180) % 2 === 0;
-          ring(c, x, seat.y, 11, 3, hot ? "#ff4d4d" : "#ffd166", Math.floor(t / 250) % 2 === 0 ? 1 : 0);
+          ring(c, x, y, 11, 3, hot ? "#ff4d4d" : "#ffd166", Math.floor(t / 250) % 2 === 0 ? 1 : 0);
         } else if (next === seat.id) {
-          ring(c, x, seat.y, 10, 3, "#7dd3fc", 0);
+          ring(c, x, y, 10, 3, "#7dd3fc", 0);
         }
         // Shadow.
         c.globalAlpha = 0.35;
-        px(c, x - 7, seat.y - 1, 14, 2, INK);
+        px(c, x - 7, y - 1, 14, 2, INK);
         c.globalAlpha = 1;
 
-        if (!person.connected) c.globalAlpha = 0.45;
-        const res = stampPlayer(c, x, seat.y - bob, { avatar: person.avatar, jersey: person.jerseyColor, number: person.jerseyNumber, pose, expr, facing, phase, lift });
+        const benched = out && v.phase !== "results" && !(s.timeoutAt && t - s.timeoutAt < 1500) && !(s.caughtAt && t - s.caughtAt < 2500) && !shooting;
+        if (benched && pose !== "caught") {
+          pose = "idle";
+          expr = "sad";
+        }
+        if (!person.connected || benched) c.globalAlpha = 0.45;
+        const res = stampPlayer(c, x, y - bob, { avatar: person.avatar, jersey: person.jerseyColor, number: person.jerseyNumber, pose, expr, facing, phase, lift });
         c.globalAlpha = 1;
-        hands.set(seat.id, [x + res.hand[0], seat.y - bob + res.hand[1] - lift]);
-        chest.set(seat.id, [x, seat.y - bob - 18 - lift]);
+        hands.set(seat.id, [x + res.hand[0], y - bob + res.hand[1] - lift]);
+        chest.set(seat.id, [x, y - bob - 18 - lift]);
 
         // Ball in hand (not while it is in the air).
         const flying = flight && t >= flight.release + WINDUP_MS && t < flight.catchAt;
         const passerHolding = flight && flight.from === seat.id && t < flight.release + WINDUP_MS;
-        if ((isHolder && !flying && !(flight && flight.from === seat.id && t >= flight.release + WINDUP_MS)) || passerHolding) {
+        if ((shooting && pose === "dribble") || (isHolder && !flying && !(flight && flight.from === seat.id && t >= flight.release + WINDUP_MS)) || passerHolding) {
           if (pose === "dribble") {
             const [hx, hy] = hands.get(seat.id)!;
             const d = Math.abs(Math.sin(phase * Math.PI));
-            const floor = seat.y - 4;
+            const floor = y - 6;
             const by = floor - d * (floor - (hy + 4));
             c.globalAlpha = 0.3;
-            px(c, hx - 2, seat.y - 1, 5, 1, INK);
+            px(c, hx - 2, y - 1, 5, 1, INK);
             c.globalAlpha = 1;
             drawBall(c, hx + 1, by);
           } else if (res.ballAtChest || pose === "receive" || pose === "absorb") {
-            drawBall(c, x, seat.y - bob - 17);
+            drawBall(c, x, y - bob - 18);
           } else if (pose !== "caught") {
             const [hx, hy] = hands.get(seat.id)!;
             drawBall(c, hx, hy - 2);
           }
         }
 
-        if (out) chair(c, x + 15, seat.y);
       }
+      if (shotBall) drawBall(c, shotBall[0], shotBall[1]);
 
       // Ball in flight: world-space trajectory between the passer's and receiver's hands.
       if (flight) {
@@ -399,7 +480,7 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [L, backdrop, director]);
+  }, [L, backdrop, director, court]);
 
   const people = new Map(view.people.map((p) => [p.id, p]));
   return (
@@ -423,9 +504,10 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
           const tagTop = (p.y - HEAD_ROOM) * scale - lift;
           return [
             bubble && (
-              <div key={`b${bubble.id}`} className={`px-bubble ${bubble.emote.length <= 2 ? "emoji" : ""}`} style={{ left: Math.min(Math.max(p.x * scale, 50), L.W * scale - 50), top: tagTop - 26 }}>
-                {bubble.emote}
-              </div>
+              <Clamped key={`b${bubble.id}`} x={p.x * scale} width={L.W * scale} top={tagTop - 28} above className="px-bubble">
+                <span className="ico">{EMOTE_ICON[bubble.emote as Emote] ?? bubble.emote}</span>
+                <span className="lbl">{EMOTE_LABEL[bubble.emote as Emote] ?? ""}</span>
+              </Clamped>
             ),
             <SeatTag key={p.id} person={person} view={view} x={p.x * scale} width={L.W * scale} top={(p.y - HEAD_ROOM) * scale - lift} feet={(p.y + 2) * scale + (crowded && i % 2 === 1 ? 16 : 0)} compact={crowded} fresh={fresh.has(p.id)} />,
           ];
@@ -456,7 +538,7 @@ function SeatTag({ person, view, x, width, top, feet, compact, fresh }: { person
       </Clamped>
       {r && view.phase !== "results" && showPick && (
         <Clamped x={x} width={width} top={feet} className={`px-pick ${out ? "out" : ""} ${compact ? "compact" : ""} ${fresh ? "fresh" : ""}`}>
-          {out ? "empty chair" : label}
+          {out ? "OUT · 0 pts this round" : label}
         </Clamped>
       )}
       {!person.connected && (
@@ -481,12 +563,24 @@ function Clamped({ x, width, top, above, className, style, children }: { x: numb
     return () => ro.disconnect();
   }, []);
   const half = w / 2;
-  const left = w ? Math.min(Math.max(x, half + 4), width - half - 4) : x;
+  const left = w ? Math.min(Math.max(x, half + 8), width - half - 8) : x;
   return (
     <div ref={ref} className={className} style={{ ...style, left, top, transform: above ? "translate(-50%, -100%)" : "translateX(-50%)" }}>
       {children}
     </div>
   );
+}
+
+/** Winner's shot timeline (ms after it starts). */
+const SHOT = { run: 900, make: 1900, back: 3400, end: 4300 };
+
+/** Ball falls through the net and bounces to rest. */
+function dropBall(e: number, x: number, y0: number, floor: number): [number, number] {
+  const f = e / 1000;
+  const fall = Math.min(1, f / 0.35);
+  if (fall < 1) return [x, y0 + (floor - y0) * fall * fall];
+  const b = (f - 0.35) / 0.5;
+  return [x + Math.min(1, b) * 6, floor - Math.max(0, Math.sin(Math.min(1, b) * Math.PI)) * 6];
 }
 
 function nextReceiver(view: RoomView, seats: string[]): string | null {
@@ -509,15 +603,3 @@ function ring(c: CanvasRenderingContext2D, x: number, y: number, rx: number, ry:
   }
 }
 
-/** The empty folding chair that takes your spot when you get caught. */
-function chair(c: CanvasRenderingContext2D, x: number, y: number) {
-  const m = "#a7b0bb";
-  const d = "#6b7480";
-  px(c, x - 4, y - 18, 8, 7, m);
-  px(c, x - 4, y - 18, 8, 1, d);
-  px(c, x - 5, y - 10, 10, 2, m);
-  px(c, x - 4, y - 8, 1, 8, d);
-  px(c, x + 3, y - 8, 1, 8, d);
-  px(c, x - 3, y - 11, 1, 1, d);
-  px(c, x + 2, y - 11, 1, 1, d);
-}

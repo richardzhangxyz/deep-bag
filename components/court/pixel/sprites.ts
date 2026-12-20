@@ -469,23 +469,27 @@ export function drawBall(c: Ctx, x: number, y: number, flat = false) {
   const X = Math.round(x);
   const Y = Math.round(y);
   if (flat) {
-    px(c, X - 4, Y - 1, 8, 2, "#b4541a");
-    px(c, X - 3, Y - 2, 6, 1, "#d9752e");
-    px(c, X - 4, Y, 8, 1, INK);
+    px(c, X - 6, Y - 2, 12, 3, "#b4541a");
+    px(c, X - 5, Y - 3, 10, 1, "#d9752e");
+    px(c, X - 6, Y + 1, 12, 1, INK);
     return;
   }
-  px(c, X - 2, Y - 4, 4, 1, INK);
-  px(c, X - 2, Y + 3, 4, 1, INK);
-  px(c, X - 4, Y - 2, 1, 4, INK);
-  px(c, X + 3, Y - 2, 1, 4, INK);
-  px(c, X - 3, Y - 3, 1, 1, INK);
-  px(c, X + 2, Y - 3, 1, 1, INK);
-  px(c, X - 3, Y + 2, 1, 1, INK);
-  px(c, X + 2, Y + 2, 1, 1, INK);
-  px(c, X - 3, Y - 2, 6, 4, "#f07f2a");
-  px(c, X - 2, Y - 3, 4, 6, "#f07f2a");
-  px(c, X - 2, Y - 3, 2, 1, "#ffb06b");
-  px(c, X - 3, Y - 2, 1, 1, "#ffb06b");
-  px(c, X, Y - 3, 1, 6, "#7a3510");
-  px(c, X - 3, Y, 6, 1, "#7a3510");
+  // 11px ball: big enough to follow on a phone.
+  const row = (r: number, dy: number) => Math.round(Math.sqrt(Math.max(0, r * r - dy * dy)));
+  for (let dy = -5; dy <= 5; dy++) {
+    const w = row(5.4, dy);
+    px(c, X - w, Y + dy, w * 2 + 1, 1, INK);
+  }
+  for (let dy = -4; dy <= 4; dy++) {
+    const w = row(4.4, dy);
+    px(c, X - w, Y + dy, w * 2 + 1, 1, "#f07f2a");
+  }
+  px(c, X - 3, Y - 3, 3, 1, "#ffb06b");
+  px(c, X - 4, Y - 2, 1, 2, "#ffb06b");
+  px(c, X, Y - 4, 1, 9, "#7a3510");
+  px(c, X - 4, Y, 9, 1, "#7a3510");
+  px(c, X - 3, Y - 3, 1, 1, "#7a3510");
+  px(c, X - 3, Y + 3, 1, 1, "#7a3510");
+  px(c, X + 3, Y - 3, 1, 1, "#7a3510");
+  px(c, X + 3, Y + 3, 1, 1, "#7a3510");
 }

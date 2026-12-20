@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { Bank } from "../src/data/bank";
 import { Match, computeStandings } from "../src/engine/match";
+
+/** The timings these tests were written against. */
+const LEGACY = { firstPromptPreviewMs: 3000, recapRevealMs: 2500 };
 import { GAME_CONFIG } from "../src/shared/config";
 import { miniIndex, questions } from "./fixtures/miniIndex";
 
@@ -13,7 +16,7 @@ const fixedRng = (v = 0) => () => v;
 function newMatch(seats: string[], qs: string[], now = 0, rng = fixedRng(0)) {
   const deck = qs.map(Q);
   while (deck.length < 5) deck.push(Q("big"));
-  return new Match({ seats, questions: deck, bank, rng, now, fixedOrder: true });
+  return new Match({ seats, questions: deck, bank, rng, now, fixedOrder: true, config: LEGACY });
 }
 
 let reqSeq = 0;
@@ -204,6 +207,19 @@ describe("timing and fairness", () => {
     const d = m.round.deadline;
     m.advance(d + 1);
     expect(m.round.out).toContain("c");
+  });
+
+  it("charges a small, capped penalty for names that don't fit", () => {
+    const m = newMatch(["a", "b"], ["allstar_title"]);
+    m.advance(3000);
+    for (let i = 0; i < 5; i++) expect(say(m, "a", "Filler One", 3100 + i * 10)).toMatchObject({ ok: false, code: "not_eligible" });
+    expect(m.penalties.a[0]).toBe(GAME_CONFIG.maxPenaltyPerRound);
+    // Typos and unknown names are free.
+    expect(say(m, "a", "Zzzz Qqqq", 3200).ok).toBe(false);
+    expect(m.penalties.a[0]).toBe(GAME_CONFIG.maxPenaltyPerRound);
+    const st = m.standings().find((x) => x.seat === "a")!;
+    expect(st.total).toBe(-GAME_CONFIG.maxPenaltyPerRound);
+    expect(st.penalty).toBe(GAME_CONFIG.maxPenaltyPerRound);
   });
 
   it("blocks a repeat player in your own lineup", () => {

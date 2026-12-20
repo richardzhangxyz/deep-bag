@@ -4,7 +4,7 @@
  * WebAudio oscillators (no audio files, no licenses). The mood follows the game:
  *   lobby   - mellow keys and a lazy beat
  *   game    - full groove with hats and an arpeggio
- *   hot     - tempo and hats climb with the heat level
+ *   hot     - same groove with a busier hat line (the tempo stays put so it never feels frantic)
  *   results - a brighter major-key loop
  */
 import { audioOut } from "./sound";
@@ -35,7 +35,7 @@ let heat = 0;
 let noiseBuf: AudioBuffer | null = null;
 
 function bpm() {
-  if (mood === "hot") return 96 + heat * 7;
+  if (mood === "hot") return 94;
   if (mood === "results") return 100;
   if (mood === "game") return 92;
   return 84;
@@ -85,11 +85,10 @@ function playStep(c: AudioContext, t: number, s: number) {
   const busy = mood !== "lobby";
 
   // Drums.
-  const four = mood === "hot" && heat >= 3;
-  const kick = four ? i % 4 === 0 : [0, 7, 10].includes(i) || (mood === "results" && i === 8);
+  const kick = [0, 7, 10].includes(i) || (mood === "results" && i === 8);
   if (kick) voice(c, at, 120, 0.22, "sine", 0.55, 42);
   if (i === 4 || i === 12) hit(c, at, busy ? 0.16 : 0.12, busy ? 0.28 : 0.16, 1800, "bandpass");
-  if (busy && (i % 2 === 0 || (mood === "hot" && heat >= 2))) hit(c, at, 0.04, i % 4 === 2 ? 0.09 : 0.05, 7000, "highpass");
+  if (busy && (i % 2 === 0 || (mood === "hot" && heat >= 3 && i % 4 === 3))) hit(c, at, 0.04, i % 4 === 2 ? 0.09 : 0.05, 7000, "highpass");
 
   // Bass: root with a pickup into the next bar.
   if (i === 0 || i === 3 || i === 8 || (busy && i === 11)) voice(c, at, hz(ch.bass + (i === 8 ? 12 : 0)), sixteenth * 2.6, "triangle", 0.32);
@@ -102,7 +101,7 @@ function playStep(c: AudioContext, t: number, s: number) {
   // Chip arpeggio in game moods.
   if (busy && i % 2 === 0) {
     const n = ch.notes[(i / 2 + bar) % ch.notes.length] + 12;
-    voice(c, at, hz(n), sixteenth * 0.9, "square", mood === "hot" ? 0.03 : 0.022);
+    voice(c, at, hz(n), sixteenth * 0.9, "square", 0.022);
   }
   // A little hook every other bar.
   if (busy && bar % 2 === 1 && (i === 8 || i === 11 || i === 14)) {

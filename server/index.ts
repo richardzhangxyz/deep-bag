@@ -20,11 +20,17 @@ async function main() {
   const handle = app.getRequestHandler();
   await app.prepare();
 
+  let registry: RoomRegistry | null = null;
   const namesBody = JSON.stringify({ version: bank.meta.version, names: bank.directoryNames() });
   const httpServer = createServer((req, res) => {
     if (req.url === "/api/names") {
       res.writeHead(200, { "content-type": "application/json", "cache-control": "public, max-age=3600" });
       res.end(namesBody);
+      return;
+    }
+    if (req.url === "/api/stats") {
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify(registry?.stats() ?? { playing: 0, courts: 0 }));
       return;
     }
     if (req.url === "/healthz") {
@@ -46,7 +52,7 @@ async function main() {
     ? { openingTurnMsByRoomSize: { 2: 6000, 3: 6000, 4: 6000, 5: 6000, 6: 6000, 7: 6000, 8: 6000 }, hotBallMinMs: 8000, hotBallMaxMs: 12000, recapReactMs: 3000 }
     : undefined;
   if (fast) console.log("DEEPBAG_TIMING=fast: shortened clocks for testing");
-  const registry = new RoomRegistry(io, bank, fileLog(), undefined, config);
+  registry = new RoomRegistry(io, bank, fileLog(), undefined, config);
   attachSockets(io, registry);
   httpServer.listen(port, host, () => {
     console.log(`Deep Bag ready on http://localhost:${port} (${dev ? "dev" : "production"})`);
