@@ -1,11 +1,14 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { HomeCourt } from "@/components/HomeCourt";
 import { Logo } from "@/components/Logo";
 import { PixelAvatar } from "@/components/PixelAvatar";
 import { ProfileEditor } from "@/components/ProfileEditor";
+import { levelFor, loadLearn, type LearnProgress } from "@/lib/learnStore";
 import { defaultProfile, loadProfile, saveProfile } from "@/lib/storage";
+import { ALL_LESSONS, TRACKS } from "@/src/learn/content";
 import type { Profile } from "@/src/shared/protocol";
 
 const HOW = [
@@ -16,6 +19,58 @@ const HOW = [
   { icon: "❌", title: "Wrong names cost 2", text: "Guessing a player who doesn't fit loses a couple of points." },
   { icon: "🏆", title: "Most points wins", text: "Add up your 5 picks. The biggest total has the Deepest Bag." },
 ];
+
+const LEARN_HOW = [
+  { icon: "🃏", title: "Short lessons", text: "A few cards each, in plain words. Diagrams animate plays so you can see them happen." },
+  { icon: "✅", title: "Check yourself", text: "Three quick questions after every lesson, with the reason behind each answer." },
+  { icon: "📖", title: "Build your playbook", text: "Every new word goes into your own glossary. Review mixes bring back what you missed." },
+  { icon: "⭐", title: "Level up", text: "Earn XP and keep a daily streak, from Rookie to Hall of Famer. Saved on this device." },
+];
+
+type Mode = "play" | "learn";
+const MODE_KEY = "deepbag.mode.v1";
+
+function LearnPanel() {
+  const [p, setP] = useState<LearnProgress | null>(null);
+  useEffect(() => setP(loadLearn()), []);
+  const done = p?.done ?? {};
+  const finished = ALL_LESSONS.filter((l) => l.id in done).length;
+  const nextUp = ALL_LESSONS.find((l) => !(l.id in done));
+  return (
+    <div className="learn-panel">
+      <div className="choice learn-choice">
+        <div className="choice-icon" aria-hidden>📚</div>
+        <h2>Learn basketball</h2>
+        <p>Rules, plays, coaches, franchises and history. Not competitive, no timer. Great if you&apos;re new or want to understand the game deeper.</p>
+        {p && finished > 0 && (
+          <small className="muted">
+            {levelFor(p.xp).name} · {finished}/{ALL_LESSONS.length} lessons done
+          </small>
+        )}
+        <div className="row">
+          <Link className="btn" href={nextUp ? `/learn/${nextUp.id}` : "/learn"}>
+            {finished ? "Continue" : "Start the first lesson"}
+          </Link>
+          <Link className="btn secondary" href="/learn">All lessons</Link>
+        </div>
+      </div>
+      <ul className="learn-tracks-mini">
+        {TRACKS.map((t) => {
+          const n = t.lessons.filter((l) => l.id in done).length;
+          return (
+            <li key={t.id} style={{ "--tc": t.color } as React.CSSProperties}>
+              <Link href={`/learn/${(t.lessons.find((l) => !(l.id in done)) ?? t.lessons[0]).id}`}>
+                <span className="track-level">{t.level}</span>
+                <b>{t.title}</b>
+                <small>{n}/{t.lessons.length} lessons</small>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
 
 function LiveCount() {
   const [s, setS] = useState<{ playing: number; courts: number } | null>(null);
@@ -49,6 +104,29 @@ export default function Home() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [code, setCode] = useState("");
   const [editing, setEditing] = useState(false);
+  const [mode, setModeState] = useState<Mode>("play");
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("mode");
+    let m: Mode = "play";
+    if (q === "learn" || q === "play") m = q;
+    else {
+      try {
+        if (localStorage.getItem(MODE_KEY) === "learn") m = "learn";
+      } catch {}
+    }
+    setModeState(m);
+  }, []);
+  const setMode = (m: Mode) => {
+    setModeState(m);
+    try {
+      localStorage.setItem(MODE_KEY, m);
+    } catch {}
+    const url = new URL(window.location.href);
+    if (m === "learn") url.searchParams.set("mode", "learn");
+    else url.searchParams.delete("mode");
+    window.history.replaceState(null, "", url);
+  };
 
   useEffect(() => {
     const p = loadProfile();
@@ -73,12 +151,30 @@ export default function Home() {
       <section className="hero">
         <HomeCourt />
         <div className="hero-copy">
-          <h1>Name players. Pass the ball. Don&apos;t get caught.</h1>
-          <p>A live NBA trivia game for 2 to 8 friends. Send one link, no accounts, a game takes about 7 minutes.</p>
+          {mode === "learn" ? (
+            <>
+              <h1>New to basketball? Learn it here.</h1>
+              <p>Bite-size lessons from &ldquo;what is a foul&rdquo; to pick-and-roll coverages, plus the teams, coaches and history. Then test yourself.</p>
+            </>
+          ) : (
+            <>
+              <h1>Name players. Pass the ball. Don&apos;t get caught.</h1>
+              <p>A live NBA trivia game for 2 to 8 friends. Send one link, no accounts, a game takes about 7 minutes.</p>
+            </>
+          )}
         </div>
       </section>
 
       <section className="play" aria-label="Play">
+        <div className="mode-switch" role="tablist" aria-label="Mode">
+          <button role="tab" aria-selected={mode === "play"} className={mode === "play" ? "on" : ""} onClick={() => setMode("play")}>
+            🏆 Play with friends
+          </button>
+          <button role="tab" aria-selected={mode === "learn"} className={mode === "learn" ? "on is-learn" : ""} onClick={() => setMode("learn")}>
+            📚 Learn basketball
+          </button>
+        </div>
+        {mode === "learn" ? <LearnPanel /> : <>
         {profile &&
           (editing || !ready ? (
             <div className="you-edit">
@@ -139,12 +235,13 @@ export default function Home() {
           </div>
         </div>
         {!ready && <p className="hint">Add a nickname first, then start or join.</p>}
+        </>}
       </section>
 
-      <section className="how" aria-label="How to win">
-        <h2>How to win</h2>
+      <section className="how" aria-label={mode === "learn" ? "How learning works" : "How to win"}>
+        <h2>{mode === "learn" ? "How learning works" : "How to win"}</h2>
         <ol>
-          {HOW.map((h) => (
+          {(mode === "learn" ? LEARN_HOW : HOW).map((h) => (
             <li key={h.title}>
               <span className="how-icon" aria-hidden>{h.icon}</span>
               <span>
