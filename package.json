@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
+    "check:fit": "node scripts/check-fit.mjs",
     "audit:bank": "tsx scripts/audit-bank.ts",
     "data:build": "python3 scripts/data/build_index.py",
     "sim": "tsx scripts/simulate-room.ts"

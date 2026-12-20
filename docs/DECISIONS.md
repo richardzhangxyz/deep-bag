@@ -43,3 +43,7 @@ Gaps in the original brief that were filled with defaults, approved by Richard o
 - The host can add up to 7 server-run practice bots in the lobby (and remove them between games) so one person can play a full match.
 - Bots answer 1.2–3.5 s after the catch, mostly with familiar names and the odd deep cut. In the hot stage they freeze about 12% of the time so the buzzer can catch them.
 - Bots never become host, are always ready for a rematch, and sometimes react to your passes. If the last human leaves, the game pauses and ends with no winner, as usual.
+
+## One view per screen (2026-12-20)
+
+Every screen must fit the browser window with no page scrolling and nothing cut off, on phones (down to 360×640) and laptops (down to 1280×720). Layouts use `height: 100dvh` with one flexible region (the court, the lesson diagram, or the lesson list) that shrinks to make room. Long detail lists (a full 8-player lineup on the smallest phones, the playbook glossary) may scroll inside their own box, never the page. Before shipping UI changes, start the app with `DEEPBAG_TIMING=fast` and run `npm run check:fit -- 390 844 phone m` and `npm run check:fit -- 1280 720 laptop x`.

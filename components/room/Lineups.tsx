@@ -4,6 +4,15 @@ import { useState } from "react";
 import type { PersonView, RoomView, SlotView } from "@/src/shared/protocol";
 import { TierTag } from "./Dock";
 
+const SUFFIX = /^(jr\.?|sr\.?|ii|iii|iv)$/i;
+/** Short label for a tight slot: the surname, keeping suffixes like "Jr." with it. */
+function shortName(name: string) {
+  const parts = name.split(" ");
+  if (parts.length < 2) return name;
+  const last = parts[parts.length - 1];
+  return SUFFIX.test(last) && parts.length > 2 ? `${parts[parts.length - 2]} ${last}` : last;
+}
+
 /** Lineups with tap-to-inspect evidence and a dispute report button. */
 export function Lineups({
   view,
@@ -30,7 +39,7 @@ export function Lineups({
         return (
           <div className="lineup" key={seat}>
             <header>
-              {p && <PixelAvatar avatar={p.avatar} jersey={p.jerseyColor} number={p.jerseyNumber} crop="head" scale={2} />}
+              {p && <PixelAvatar avatar={p.avatar} jersey={p.jerseyColor} number={p.jerseyNumber} crop="head" scale={1} />}
               <span className="nick">{p?.nickname}{seat === view.you ? " (you)" : ""}</span>
               <span className="pts banked">{m.totals[seat] ?? 0}</span>
             </header>
@@ -41,15 +50,15 @@ export function Lineups({
                 return (
                   <div key={i} className={`slot ${s && !s.pick ? "empty" : ""} ${highlightRound === i ? "new" : ""} ${best ? "best" : ""}`}>
                     {s ? (
-                      <button onClick={() => setOpen(open?.slot === s ? null : { seat, slot: s })} aria-label={`Round ${i + 1}: ${s.pick ? s.pick.name : "empty chair"}`}>
+                      <button onClick={() => setOpen(open?.slot === s ? null : { seat, slot: s })} aria-label={`Round ${i + 1}: ${s.pick ? s.pick.name : "out, 0 points"}`} title={s.pick?.name}>
                         {s.pick ? (
                           <>
-                            <b>{s.pick.name}</b>
+                            <b>{shortName(s.pick.name)}</b>
                             <span className="pts banked">{s.pick.points}</span>
                           </>
                         ) : (
                           <>
-                            <span aria-hidden>🪑</span>
+                            <b>Out</b>
                             <span>0</span>
                           </>
                         )}
@@ -62,7 +71,7 @@ export function Lineups({
               })}
             </div>
             {open?.seat === seat && (
-              <div className="evidence" style={{ marginTop: 8 }}>
+              <div className="evidence lineup-detail">
                 <div><b>Round {open.slot.round + 1}:</b> {open.slot.prompt}</div>
                 {open.slot.pick ? (
                   <>
@@ -85,7 +94,7 @@ export function Lineups({
                     )}
                   </>
                 ) : (
-                  <div>Empty chair: caught with the ball or timed out.</div>
+                  <div>Out this round: caught with the ball or timed out, so 0 points.</div>
                 )}
               </div>
             )}

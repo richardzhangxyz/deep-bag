@@ -149,6 +149,7 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
       const rd = v.match?.round;
       const heat = rd?.stage === "hot" ? heatLevel(rd.hotStartedAt, t) : 0;
       const reduced = director.reducedMotion;
+      if (!backdrop.width || !backdrop.height || !cv.width || !cv.height) return;
       c.drawImage(backdrop, 0, 0);
       drawLive(c, L, prog, t, reduced, court);
 

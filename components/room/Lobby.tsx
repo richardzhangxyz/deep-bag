@@ -41,71 +41,72 @@ export function Lobby({
   const isHost = view.hostId === view.you;
   const connected = view.people.filter((p) => p.connected);
   return (
-    <footer className="dock">
-      <div className="card" style={{ display: "grid", gap: 10, maxHeight: "48dvh", overflowY: "auto" }}>
+    <footer className="dock lobby-dock">
+      <div className="card lobby-card">
         <div className="invite">
-          <div className="invite-title">Invite friends to this game</div>
-          <p className="invite-sub">Send them this link. Opening it puts them right on your court.</p>
+          <div className="invite-title">Invite friends · code <b>{view.code}</b></div>
           <div className="invite-link">
             <span>{link}</span>
             <button className="btn small" onClick={copy}>{copied ? "Copied!" : "Copy link"}</button>
-          </div>
-          <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-            <span className="invite-code">Or they enter code <b>{view.code}</b> on the home page</span>
-            <button className="btn small secondary" onClick={onInvite}>Share…</button>
+            <button className="btn small secondary" onClick={onInvite} aria-label="Share link">Share</button>
           </div>
         </div>
-        <div className="court-pick">
-          <label className="label" htmlFor="court" style={{ margin: 0 }}>Court</label>
-          {isHost ? (
-            <select id="court" className="field" value={view.courtSetting} onChange={(e) => onCourt(e.target.value as CourtSetting)}>
-              <option value="random">🎲 Random (new court every round)</option>
-              {COURTS.map((c) => (
-                <option key={c.id} value={c.id}>{c.label}</option>
-              ))}
-            </select>
-          ) : (
-            <span>{view.courtSetting === "random" ? "🎲 Random (new court every round)" : courtLabel(view.courtSetting)}</span>
+        <div className="lobby-controls">
+          <div className="court-pick">
+            <label className="label" htmlFor="court">Court</label>
+            {isHost ? (
+              <select id="court" className="field" value={view.courtSetting} onChange={(e) => onCourt(e.target.value as CourtSetting)}>
+                <option value="random">🎲 Random each round</option>
+                {COURTS.map((c) => (
+                  <option key={c.id} value={c.id}>{c.label}</option>
+                ))}
+              </select>
+            ) : (
+              <span>{view.courtSetting === "random" ? "🎲 Random each round" : courtLabel(view.courtSetting)}</span>
+            )}
+          </div>
+          {isHost && view.people.filter((p) => p.seated && p.connected).length < 8 && (
+            <button
+              className="btn small secondary add-bot"
+              onClick={async () => {
+                const a = await onAddBot();
+                setErr(a.ok ? null : a.error ?? "Could not add a bot");
+              }}
+            >
+              + Add practice bot
+            </button>
           )}
         </div>
-        <div className="label" style={{ margin: 0 }}>On the court ({view.people.filter((p) => p.seated).length}/8)</div>
+        <div className="people-head">
+          <span className="label">On the court ({view.people.filter((p) => p.seated).length}/8)</span>
+          <button className="linkish" onClick={() => { setDraft(profile); setEditing(true); }}>Change my look</button>
+        </div>
         <div className="people">
           {view.people.map((p) => (
             <div key={p.id} className={`person ${p.connected ? "" : "offline"}`}>
-              <PixelAvatar avatar={p.avatar} jersey={p.jerseyColor} number={p.jerseyNumber} crop="head" scale={2} />
-              <span className="jersey-num" style={{ background: p.jerseyColor }}>{p.jerseyNumber}</span>
+              <PixelAvatar avatar={p.avatar} jersey={p.jerseyColor} number={p.jerseyNumber} crop="head" scale={1} />
               <span className="nick">{p.nickname}{p.id === view.you ? " (you)" : ""}</span>
               <span className="tags">
-                {p.bot ? "Bot" : p.id === view.hostId ? "Host" : ""} {!p.connected ? "· away" : ""} {p.wins ? `· ${p.wins}W` : ""} {!p.seated ? "· watching" : ""}
+                {p.bot ? "Bot" : p.id === view.hostId ? "Host" : ""}{!p.connected ? " · away" : ""}{p.wins ? ` · ${p.wins}W` : ""}{!p.seated ? " · watching" : ""}
               </span>
               {p.bot && isHost && (
-                <button className="btn small ghost bot-x" aria-label={`Remove ${p.nickname}`} onClick={async () => { const a = await onRemoveBot(p.id); setErr(a.ok ? null : a.error ?? "Could not remove"); }}>✕</button>
+                <button className="bot-x" aria-label={`Remove ${p.nickname}`} onClick={async () => { const a = await onRemoveBot(p.id); setErr(a.ok ? null : a.error ?? "Could not remove"); }}>✕</button>
               )}
             </div>
           ))}
         </div>
-        {isHost && view.people.filter((p) => p.seated && p.connected).length < 8 && (
-          <button
-            className="btn small secondary"
-            onClick={async () => {
-              const a = await onAddBot();
-              setErr(a.ok ? null : a.error ?? "Could not add a bot");
-            }}
-          >
-            + Add practice bot
-          </button>
-        )}
-        {editing ? (
-          <>
-            <ProfileEditor value={draft} onChange={setDraft} />
-            <button className="btn small" onClick={() => { setProfile(draft); setEditing(false); }}>Save look</button>
-          </>
-        ) : (
-          <button className="btn small ghost" onClick={() => { setDraft(profile); setEditing(true); }}>Change jersey or avatar</button>
-        )}
       </div>
+      {editing && (
+        <div className="sheet-wrap" onClick={(e) => e.target === e.currentTarget && setEditing(false)}>
+          <div className="sheet" role="dialog" aria-modal="true" aria-label="Change my look">
+            <h2>Change my look <button className="how-close" onClick={() => setEditing(false)} aria-label="Close">✕</button></h2>
+            <ProfileEditor value={draft} onChange={setDraft} />
+            <button className="btn" style={{ width: "100%", marginTop: 10 }} onClick={() => { setProfile(draft); setEditing(false); }}>Save look</button>
+          </div>
+        </div>
+      )}
       <p className="lobby-hint">
-        {connected.length < 2 ? "Send the link to a friend, or add a practice bot to play now." : "Name a player to pass. Deeper cuts score more. Don't get caught holding the ball."}
+        {connected.length < 2 ? "Send the link, or add a practice bot to play now." : "Name a player to pass. Deep cuts score more."}
       </p>
       {isHost ? (
         <button

@@ -89,12 +89,11 @@ function LiveCount() {
     };
   }, []);
   if (!s) return <span className="live-count muted">&nbsp;</span>;
+  const title = s.playing ? `${s.playing} playing on ${s.courts} ${s.courts === 1 ? "court" : "courts"}` : "No games right now";
   return (
-    <span className="live-count" aria-live="polite">
+    <span className="live-count" aria-live="polite" title={title}>
       <i className={s.playing ? "on" : ""} aria-hidden />
-      {s.playing
-        ? `${s.playing} ${s.playing === 1 ? "person" : "people"} playing now on ${s.courts} ${s.courts === 1 ? "court" : "courts"}`
-        : "Courts are open. Be the first one on."}
+      {s.playing ? `${s.playing} playing now` : "Courts open"}
     </span>
   );
 }
@@ -105,6 +104,13 @@ export default function Home() {
   const [code, setCode] = useState("");
   const [editing, setEditing] = useState(false);
   const [mode, setModeState] = useState<Mode>("play");
+  const [howOpen, setHowOpen] = useState(false);
+  useEffect(() => {
+    if (!howOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setHowOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [howOpen]);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("mode");
@@ -142,7 +148,7 @@ export default function Home() {
   };
 
   return (
-    <main className="home2">
+    <main className={`home2 ${editing || !ready ? "editing" : ""}`}>
       <header className="home-top">
         <Logo size={26} />
         <LiveCount />
@@ -154,12 +160,12 @@ export default function Home() {
           {mode === "learn" ? (
             <>
               <h1>New to basketball? Learn it here.</h1>
-              <p>Bite-size lessons from &ldquo;what is a foul&rdquo; to pick-and-roll coverages, plus the teams, coaches and history. Then test yourself.</p>
+              <p>Short lessons from &ldquo;what is a foul&rdquo; to pick-and-roll coverages, plus teams, coaches and history.</p>
             </>
           ) : (
             <>
               <h1>Name players. Pass the ball. Don&apos;t get caught.</h1>
-              <p>A live NBA trivia game for 2 to 8 friends. Send one link, no accounts, a game takes about 7 minutes.</p>
+              <p>Live NBA trivia for 2 to 8 friends. One link, no accounts, about 7 minutes.</p>
             </>
           )}
         </div>
@@ -178,7 +184,7 @@ export default function Home() {
         {profile &&
           (editing || !ready ? (
             <div className="you-edit">
-              <div className="step-title"><b>1</b> Pick your player</div>
+
               <ProfileEditor value={profile} onChange={setProfile} />
               {ready && editing && (
                 <button className="btn small secondary" onClick={() => { saveProfile({ ...profile, nickname: profile.nickname.trim() }); setEditing(false); }}>
@@ -188,7 +194,7 @@ export default function Home() {
             </div>
           ) : (
             <button className="card row you-card" onClick={() => setEditing(true)}>
-              <PixelAvatar avatar={profile.avatar} jersey={profile.jerseyColor} number={profile.jerseyNumber} crop="bust" scale={2} />
+              <PixelAvatar avatar={profile.avatar} jersey={profile.jerseyColor} number={profile.jerseyNumber} crop="head" scale={2} />
               <span style={{ flex: 1 }}>
                 <small className="muted">Playing as</small>
                 <br />
@@ -202,7 +208,7 @@ export default function Home() {
           <div className="choice create">
             <div className="choice-icon" aria-hidden>🏀</div>
             <h2>Start a new game</h2>
-            <p>You&apos;ll get a link to send your friends. Playing alone? Add practice bots in the lobby.</p>
+            <p>Get a link for your friends. Alone? Add practice bots.</p>
             <button className="btn" disabled={!ready} onClick={() => go("new")}>
               Create a game
             </button>
@@ -211,7 +217,7 @@ export default function Home() {
           <div className="choice join">
             <div className="choice-icon" aria-hidden>🤝</div>
             <h2>Join a friend&apos;s game</h2>
-            <p>Got a link? Just open it. Otherwise type the 4-letter room code your friend sees.</p>
+            <p>Open their link, or type the 4-letter room code.</p>
             <form
               className="row"
               onSubmit={(e) => {
@@ -238,9 +244,16 @@ export default function Home() {
         </>}
       </section>
 
-      <section className="how" aria-label={mode === "learn" ? "How learning works" : "How to win"}>
-        <h2>{mode === "learn" ? "How learning works" : "How to win"}</h2>
-        <ol>
+      <section className={`how ${howOpen ? "open" : ""}`} aria-label={mode === "learn" ? "How learning works" : "How to win"}>
+        <button className="how-toggle" onClick={() => setHowOpen(true)} aria-expanded={howOpen}>
+          {mode === "learn" ? "📖 How learning works" : "🏆 How to win"} <span aria-hidden>›</span>
+        </button>
+        <div className="how-body" onClick={(e) => e.target === e.currentTarget && setHowOpen(false)}>
+        <div className="how-sheet">
+        <h2>{mode === "learn" ? "How learning works" : "How to win"}
+          <button className="how-close" onClick={() => setHowOpen(false)} aria-label="Close">✕</button>
+        </h2>
+        <ol className={mode === "learn" ? "four" : ""}>
           {(mode === "learn" ? LEARN_HOW : HOW).map((h) => (
             <li key={h.title}>
               <span className="how-icon" aria-hidden>{h.icon}</span>
@@ -252,11 +265,12 @@ export default function Home() {
             </li>
           ))}
         </ol>
+        <p className="footnote">
+          Player data: <a href="https://github.com/sportsdataverse/hoopR-nba-data">hoopR-nba-data</a> (CC BY 4.0) and Wikipedia (CC BY-SA 4.0). Not affiliated with the NBA.
+        </p>
+        </div>
+        </div>
       </section>
-
-      <footer className="footnote">
-        Player data: <a href="https://github.com/sportsdataverse/hoopR-nba-data">hoopR-nba-data</a> (CC BY 4.0) and Wikipedia (CC BY-SA 4.0). Not affiliated with the NBA.
-      </footer>
     </main>
   );
 }

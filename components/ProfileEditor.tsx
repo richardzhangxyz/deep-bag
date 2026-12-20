@@ -15,38 +15,22 @@ export const AVATAR_LOOK: Record<AvatarId, { emoji: string; label: string; skin:
 
 export function ProfileEditor({ value, onChange }: { value: Profile; onChange: (p: Profile) => void }) {
   return (
-    <div className="card" style={{ display: "grid", gap: 14 }}>
-      <div>
-        <label className="label" htmlFor="nick">Nickname</label>
-        <input
-          id="nick"
-          className="field"
-          value={value.nickname}
-          maxLength={14}
-          autoComplete="nickname"
-          placeholder="What do they call you?"
-          onChange={(e) => onChange({ ...value, nickname: e.target.value })}
-        />
-      </div>
-      <div className="row" style={{ alignItems: "flex-start" }}>
-        <div style={{ flex: 1 }}>
-          <span className="label">Jersey color</span>
-          <div className="swatches" role="group" aria-label="Jersey color">
-            {JERSEY_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                className="swatch"
-                style={{ background: c }}
-                aria-label={`Color ${c}`}
-                aria-pressed={value.jerseyColor === c}
-                onClick={() => onChange({ ...value, jerseyColor: c })}
-              />
-            ))}
-          </div>
+    <div className="card profile-editor">
+      <div className="pe-row">
+        <div className="pe-nick">
+          <label className="label" htmlFor="nick">Nickname</label>
+          <input
+            id="nick"
+            className="field"
+            value={value.nickname}
+            maxLength={14}
+            autoComplete="nickname"
+            placeholder="What do they call you?"
+            onChange={(e) => onChange({ ...value, nickname: e.target.value })}
+          />
         </div>
-        <div style={{ width: 86 }}>
-          <label className="label" htmlFor="num">Number</label>
+        <div className="pe-num">
+          <label className="label" htmlFor="num">No.</label>
           <input
             id="num"
             className="field"
@@ -60,12 +44,27 @@ export function ProfileEditor({ value, onChange }: { value: Profile; onChange: (
         </div>
       </div>
       <div>
-        <span className="label">Avatar</span>
+        <span className="label">Jersey color</span>
+        <div className="swatches" role="group" aria-label="Jersey color">
+          {JERSEY_COLORS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className="swatch"
+              style={{ background: c }}
+              aria-label={`Color ${c}`}
+              aria-pressed={value.jerseyColor === c}
+              onClick={() => onChange({ ...value, jerseyColor: c })}
+            />
+          ))}
+        </div>
+      </div>
+      <div>
+        <span className="label">Avatar · {AVATAR_LOOK[value.avatar].label}</span>
         <div className="avatars" role="group" aria-label="Avatar">
           {AVATARS.map((a) => (
-            <button key={a} type="button" className="avatar-btn" aria-pressed={value.avatar === a} onClick={() => onChange({ ...value, avatar: a })}>
-              <PixelAvatar avatar={a} jersey={value.jerseyColor} number={value.jerseyNumber} crop="bust" scale={2} expr={value.avatar === a ? "happy" : "neutral"} />
-              {AVATAR_LOOK[a].label}
+            <button key={a} type="button" className="avatar-btn" title={AVATAR_LOOK[a].label} aria-label={AVATAR_LOOK[a].label} aria-pressed={value.avatar === a} onClick={() => onChange({ ...value, avatar: a })}>
+              <PixelAvatar avatar={a} jersey={value.jerseyColor} number={value.jerseyNumber} crop="head" scale={2} expr={value.avatar === a ? "happy" : "neutral"} />
             </button>
           ))}
         </div>

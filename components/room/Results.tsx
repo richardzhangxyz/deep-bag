@@ -36,16 +36,17 @@ export function Results({
           <h2 style={{ margin: 0 }}>Game ended early. No winner this time.</h2>
         ) : (
           <div className="podium">
-            <div className="podium-over">Game over</div>
-            <div className="podium-title">Deepest Bag</div>
+            <div className="podium-over">Game over · Deepest Bag</div>
             <div className="podium-row">
               {aw.deepestBag.map((seat) => {
                 const p = people.get(seat);
                 return p ? (
                   <div key={seat} className="podium-one">
-                    <PixelAvatar avatar={p.avatar} jersey={p.jerseyColor} number={p.jerseyNumber} crop="full" scale={2} pose="cheer" />
-                    <b>{p.nickname}</b>
-                    <span className="podium-pts">{m.standings!.find((x) => x.seat === seat)?.total ?? 0} pts</span>
+                    <PixelAvatar avatar={p.avatar} jersey={p.jerseyColor} number={p.jerseyNumber} crop="bust" scale={1.5} pose="cheer" />
+                    <span className="podium-name">
+                      <b>{p.nickname}</b>
+                      <span className="podium-pts">{m.standings!.find((x) => x.seat === seat)?.total ?? 0} pts</span>
+                    </span>
                   </div>
                 ) : null;
               })}
@@ -62,22 +63,21 @@ export function Results({
             <div className="evidence">{aw.pullOfTheGame.pick.evidence}</div>
           </div>
         )}
-        <div className="row" role="tablist">
+        <div className="row results-tabs" role="tablist">
           <button className={`btn small ${tab === "standings" ? "" : "ghost"}`} role="tab" aria-selected={tab === "standings"} onClick={() => setTab("standings")}>Standings</button>
           <button className={`btn small ${tab === "fives" ? "" : "ghost"}`} role="tab" aria-selected={tab === "fives"} onClick={() => setTab("fives")}>Starting fives</button>
         </div>
         {tab === "standings" ? (
-          <div>
+          <div className="standings scroll-y">
             {m.standings!.map((s) => {
               const p = people.get(s.seat);
               const best = aw.bestBySeat[s.seat];
               return (
                 <div key={s.seat} className={`standing ${s.winner ? "winner" : ""}`}>
                   <span className="rank">{s.rank}</span>
-                  {p && <PixelAvatar avatar={p.avatar} jersey={p.jerseyColor} number={p.jerseyNumber} crop="head" scale={2} expr={s.winner ? "happy" : "neutral"} />}
-                  <span style={{ flex: 1 }}>
-                    <b>{p?.nickname}</b> {p?.wins ? <small>· {p.wins} session win{p.wins > 1 ? "s" : ""}</small> : null}
-                    <br />
+                  {p && <PixelAvatar avatar={p.avatar} jersey={p.jerseyColor} number={p.jerseyNumber} crop="head" scale={1} expr={s.winner ? "happy" : "neutral"} />}
+                  <span className="standing-main">
+                    <b>{p?.nickname}</b> {p?.wins ? <small>· {p.wins}W</small> : null}
                     <small className="evidence">
                       {s.filled}/5 filled{best ? ` · best: ${best.name} (${best.points})` : ""}{s.penalty ? ` · −${s.penalty} wrong names` : ""}
                       {p && p.calls.total ? ` · calls ${p.calls.right}/${p.calls.total}` : ""}
@@ -89,16 +89,20 @@ export function Results({
             })}
           </div>
         ) : (
-          <Lineups view={view} people={people} bestBySeat={aw.bestBySeat} onDispute={onDispute} />
+          <div className="fives scroll-y">
+            <Lineups view={view} people={people} bestBySeat={aw.bestBySeat} onDispute={onDispute} />
+          </div>
         )}
       </div>
-      <button className="btn" onClick={() => onReady(!me?.ready)}>
-        {me?.ready ? `Ready! Waiting on friends (${readyCount}/${view.people.filter((p) => p.connected).length})` : "Run It Back"}
-      </button>
-      {isHost && readyCount >= 2 && readyCount < view.people.filter((p) => p.connected).length && (
-        <button className="btn secondary" onClick={() => void onStart()}>Start now with {readyCount}</button>
-      )}
-      <button className="btn ghost small" onClick={onExit}>Exit to home</button>
+      <div className="results-actions">
+        <button className="btn" onClick={() => onReady(!me?.ready)}>
+          {me?.ready ? `Ready! Waiting (${readyCount}/${view.people.filter((p) => p.connected).length})` : "Run It Back"}
+        </button>
+        {isHost && readyCount >= 2 && readyCount < view.people.filter((p) => p.connected).length && (
+          <button className="btn secondary" onClick={() => void onStart()}>Start with {readyCount}</button>
+        )}
+        <button className="btn ghost" onClick={onExit}>Exit</button>
+      </div>
     </footer>
   );
 }
