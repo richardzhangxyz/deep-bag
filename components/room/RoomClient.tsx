@@ -199,11 +199,12 @@ function RoomScreen({
     const wins = roundWinners(r, m!.order);
     if (!wins.length) return;
     const pk = r.live[wins[0]]!;
-    const delay = Math.max(0, (r.endedAt ?? room.now()) + (r.caught ? 1500 : 700) + 1900 - room.now());
+    // A tie is announced as the co-winners run in; a single winner when the shot drops.
+    const delay = Math.max(0, (r.endedAt ?? room.now()) + (r.caught ? 1500 : 700) + (wins.length > 1 ? 200 : 1900) - room.now());
     const id = setTimeout(() => {
       if (wins.length > 1) {
         const names = wins.map((w) => nick(w));
-        flash({ big: `Tie! ${names.length === 2 ? names.join(" & ") : `${names.length}-way tie`}`, sub: `${names.length === 2 ? "Both" : "All"} banked ${pk.points} pts · they share round ${r.index + 1}`, tone: "tie" }, 3000);
+        flash({ big: names.length === 2 ? `Tie! ${names.join(" & ")}` : `${names.length}-way tie!`, sub: `${names.length === 2 ? "Both" : "All"} banked ${pk.points} · round shared`, tone: "tie" }, 3000);
         addLog({ kind: "win", who: wins[0], text: `tied round ${r.index + 1} with ${names.slice(1).join(", ")} ·`, pts: pk.points });
         sfx.cheer();
       } else {
@@ -255,7 +256,9 @@ function RoomScreen({
   };
 
   // Let the round-winner's shot play on the court before the recap sheet slides up.
-  const inRecap = view.phase === "recap" && r && t >= (r.endedAt ?? 0) + 4400;
+  // A tie after a catch gets a little longer so its banner isn't covered.
+  const tieAfterCatch = !!r && !!m && r.stage === "done" && !!r.caught && roundWinners(r, m.order).length > 1;
+  const inRecap = view.phase === "recap" && r && t >= (r.endedAt ?? 0) + (tieAfterCatch ? 5000 : 4400);
   const exit = () => {
     room.leave();
     stopMusic();

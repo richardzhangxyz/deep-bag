@@ -890,3 +890,4 @@ main.learn.lesson { height: 100dvh; min-height: 0; overflow: hidden; display: fl
   .how-steps li { align-items: flex-start; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 }
 @media (max-width: 899px) { .court-clock { right: 8px; bottom: 8px; min-width: 72px; padding: 5px 8px 6px; border-width: 3px; } .court-clock b { font-size: 30px; } .court-clock small { font-size: 10px; } }
+.recap-tie { margin: 2px 0 0; font-weight: 700; color: #ffd166; font-size: 14px; }

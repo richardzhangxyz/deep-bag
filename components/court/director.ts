@@ -31,7 +31,7 @@ export class Director {
   /** When the round ended (server time), for the winner's shot. */
   buzzAt: number | null = null;
   /** Round winners' celebration shots at the hoop (more than one on a tie). */
-  shots: { seat: string; at: number; kind: ShotKind; side: -1 | 1; passer: string | null }[] = [];
+  shots: { seat: string; at: number; kind: ShotKind; side: -1 | 1; passer: string | null; dx: number }[] = [];
   shotRound: number | null = null;
 
   seat(id: string): SeatAnim {
