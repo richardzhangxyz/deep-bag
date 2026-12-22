@@ -115,7 +115,7 @@ begin
 end $$;
 
 revoke all on function deepbag_stats.key_ok(text) from public;
-revoke all on function public.deepbag_stats_write(text, jsonb) from public;
-revoke all on function public.deepbag_stats_report(text, integer, text) from public;
+revoke all on function public.deepbag_stats_write(text, jsonb) from public, authenticated;
+revoke all on function public.deepbag_stats_report(text, integer, text) from public, authenticated;
 grant execute on function public.deepbag_stats_write(text, jsonb) to anon;
 grant execute on function public.deepbag_stats_report(text, integer, text) to anon;

@@ -14,6 +14,10 @@ const dev = process.env.NODE_ENV !== "production";
 const port = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "0.0.0.0";
 
+/** Where play stats go. The publishable key is safe to commit: nothing works without STATS_ADMIN_KEY. */
+const STATS_URL = "https://twxunrttlwavsefnljiz.supabase.co";
+const STATS_API_KEY = "sb_publishable_3U-yOVhunemwjcDYHUhkPA_cKgrnNR4";
+
 async function main() {
   const bank = loadBank();
   console.log(`Loaded data ${bank.meta.version}: ${bank.players.size} players, ${bank.questions.size} prompts (${bank.meta.coverageLabel})`);
@@ -23,7 +27,7 @@ async function main() {
 
   let registry: RoomRegistry | null = null;
   const namesBody = JSON.stringify({ version: bank.meta.version, names: bank.directoryNames() });
-  const stats = new Stats({ url: process.env.STATS_URL, apiKey: process.env.STATS_API_KEY, adminKey: process.env.STATS_ADMIN_KEY });
+  const stats = new Stats({ url: process.env.STATS_URL ?? STATS_URL, apiKey: process.env.STATS_API_KEY ?? STATS_API_KEY, adminKey: process.env.STATS_ADMIN_KEY });
   console.log(`Play stats: ${stats.enabled ? "on" : "off"}`);
   const httpServer = createServer((req, res) => {
     if (stats.handle(req, res)) return;
