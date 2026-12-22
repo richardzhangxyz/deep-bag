@@ -1,6 +1,7 @@
 "use client";
 import { PixelAvatar } from "@/components/PixelAvatar";
 import { useState } from "react";
+import { saveShareCard } from "@/lib/shareCard";
 import type { PersonView, RoomView } from "@/src/shared/protocol";
 import { TierTag } from "./Dock";
 import { Lineups } from "./Lineups";
@@ -28,6 +29,13 @@ export function Results({
   const readyCount = view.people.filter((p) => p.connected && p.ready).length;
   const isHost = view.hostId === view.you;
   const [tab, setTab] = useState<"standings" | "fives">("standings");
+  const [saved, setSaved] = useState<string | null>(null);
+  const save = async () => {
+    setSaved("Saving…");
+    const r = await saveShareCard(view, people);
+    setSaved(r === "failed" ? "Couldn't save" : r === "shared" ? "Shared!" : "Saved!");
+    setTimeout(() => setSaved(null), 2500);
+  };
   const aw = m.awards!;
   return (
     <footer className="dock results-dock">
@@ -66,6 +74,9 @@ export function Results({
         <div className="row results-tabs" role="tablist">
           <button className={`btn small ${tab === "standings" ? "" : "ghost"}`} role="tab" aria-selected={tab === "standings"} onClick={() => setTab("standings")}>Standings</button>
           <button className={`btn small ${tab === "fives" ? "" : "ghost"}`} role="tab" aria-selected={tab === "fives"} onClick={() => setTab("fives")}>Starting fives</button>
+          <button className="btn small secondary save-shot" onClick={() => void save()} disabled={saved === "Saving…"} title="Save a picture of the final scores">
+            {saved ?? "📸 Save"}
+          </button>
         </div>
         {tab === "standings" ? (
           <div className="standings scroll-y">

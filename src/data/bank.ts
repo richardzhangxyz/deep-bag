@@ -29,6 +29,8 @@ export interface IndexQuestion {
   recognizable: number;
   disabled?: string;
   notes?: string | null;
+  /** Source data is known to be incomplete for this prompt, so a miss costs no points. */
+  noPenalty?: boolean;
 }
 
 export interface DataIndex {

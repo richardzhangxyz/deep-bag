@@ -219,6 +219,26 @@ describe("room", () => {
     expect(room.isIdle(fc.get() + 10 * 60_000, 60_000)).toBe(true);
   });
 
+  it("skipping the recap starts the next round once every player has skipped", () => {
+    const { room, fc } = setup();
+    const a = room.join(prof("Richard"));
+    const b = room.join(prof("Maya"));
+    room.startMatch(a.personId!);
+    fc.run(3001);
+    const v = room.view(a.personId!);
+    const holder = v.match!.round.holder!;
+    expect(room.submit(holder, v.match!.round.turnId, "s1", miniIndex.players[0].name).ok).toBe(true);
+    fc.run(15000); // other seat times out -> round over, recap
+    expect(room.match!.phase).toBe("recap");
+    room.skipRecap(a.personId!);
+    fc.run(400);
+    expect(room.match!.phase).toBe("recap"); // still waiting on Maya
+    expect(room.view(a.personId!).match!.round.skipped).toEqual([a.personId]);
+    room.skipRecap(b.personId!);
+    fc.run(400);
+    expect(room.match!.round.index).toBe(1);
+  });
+
   it("host can pause and resume a practice game with only bots", () => {
     const { room, fc } = setup();
     const a = room.join(prof("Richard"));

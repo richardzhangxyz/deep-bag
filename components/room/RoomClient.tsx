@@ -13,7 +13,8 @@ import { useRoom } from "@/lib/useRoom";
 import { PASS_LABEL, tierFor } from "@/src/shared/passes";
 import { EMOTE_ICON, EMOTES, type PersonView, type Profile, type RoomEvent } from "@/src/shared/protocol";
 import { Dock } from "./Dock";
-import { RoundPips, TurnClock, type LogItem } from "./Hud";
+import { CourtClock, RoundPips, TurnClock, courtClock, type LogItem } from "./Hud";
+import { SHOT_LABEL, pickShot, roundWinners } from "@/components/court/shots";
 import { Lobby } from "./Lobby";
 import { Recap } from "./Recap";
 import { Results } from "./Results";
@@ -25,6 +26,7 @@ export interface Banner {
   id: number;
   big: string;
   sub?: string;
+  tone?: "tie";
 }
 
 export default function RoomClient({ code }: { code: string }) {
@@ -120,7 +122,6 @@ function RoomScreen({
   const [ticker, setTicker] = useState<{ id: number; text: string; who: string }[]>([]);
   const [showTaken, setShowTaken] = useState(false);
   const [showDef, setShowDef] = useState(false);
-  const [skipRecapRound, setSkipRecapRound] = useState<number | null>(null);
   const [showMenu, setShowMenu] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const [log, setLog] = useState<LogItem[]>([]);
@@ -195,17 +196,21 @@ function RoomScreen({
   useEffect(() => {
     if (!r || r.stage !== "done" || view.phase === "results" || announced.current === r.index) return;
     announced.current = r.index;
-    let best: string | null = null;
-    for (const s of m!.order) {
-      const pk = r.live[s];
-      if (pk && !r.out.includes(s) && r.caught !== s && (!best || pk.points > r.live[best]!.points)) best = s;
-    }
-    if (!best) return;
-    const pk = r.live[best]!;
+    const wins = roundWinners(r, m!.order);
+    if (!wins.length) return;
+    const pk = r.live[wins[0]]!;
     const delay = Math.max(0, (r.endedAt ?? room.now()) + (r.caught ? 1500 : 700) + 1900 - room.now());
     const id = setTimeout(() => {
-      flash({ big: `${nick(best)} wins the round!`, sub: `${pk.name} · ${pk.points} pts` }, 2400);
-      addLog({ kind: "win", who: best!, text: `won round ${r.index + 1} with ${pk.name} ·`, pts: pk.points });
+      if (wins.length > 1) {
+        const names = wins.map((w) => nick(w));
+        flash({ big: `Tie! ${names.length === 2 ? names.join(" & ") : `${names.length}-way tie`}`, sub: `${names.length === 2 ? "Both" : "All"} banked ${pk.points} pts · they share round ${r.index + 1}`, tone: "tie" }, 3000);
+        addLog({ kind: "win", who: wins[0], text: `tied round ${r.index + 1} with ${names.slice(1).join(", ")} ·`, pts: pk.points });
+        sfx.cheer();
+      } else {
+        const best = wins[0];
+        flash({ big: `${nick(best)} wins the round!`, sub: `${SHOT_LABEL[pickShot(r.index, best, pk.points)]} · ${pk.name} · ${pk.points} pts` }, 2600);
+        addLog({ kind: "win", who: best, text: `won round ${r.index + 1} with ${pk.name} ·`, pts: pk.points });
+      }
     }, delay);
     return () => clearTimeout(id);
   }, [r, m, view.phase, nick, flash, addLog, room]);
@@ -250,7 +255,7 @@ function RoomScreen({
   };
 
   // Let the round-winner's shot play on the court before the recap sheet slides up.
-  const inRecap = view.phase === "recap" && r && skipRecapRound !== r.index && t >= (r.endedAt ?? 0) + 4400;
+  const inRecap = view.phase === "recap" && r && t >= (r.endedAt ?? 0) + 4400;
   const exit = () => {
     room.leave();
     stopMusic();
@@ -307,8 +312,9 @@ function RoomScreen({
         )}
       </header>
 
-      <section className="stage" aria-label="Court">
+      <section className={`stage ${(view.match && courtClock(view, t)?.tone === "danger") ? "urgent" : ""}`} aria-label="Court">
         <PixelCourt view={view} now={room.now} onEvent={room.onEvent} reducedMotion={settings.reducedMotion} />
+        {view.match && <CourtClock view={view} t={t} />}
         <div className="ticker" aria-live="polite">
           {ticker.map((x) => (
             <div className="item" key={x.id}>
@@ -317,7 +323,7 @@ function RoomScreen({
           ))}
         </div>
         {banner && (
-          <div className="banner" key={banner.id} role="status">
+          <div className={`banner ${banner.tone ?? ""}`} key={banner.id} role="status">
             <div className="big">{banner.big}</div>
             {banner.sub && <div className="sub">{banner.sub}</div>}
           </div>
@@ -349,7 +355,7 @@ function RoomScreen({
       )}
 
       {inRecap && r && m && (
-        <Recap view={view} nick={nick} people={people} t={t} onSkip={() => setSkipRecapRound(r.index)} onDispute={room.dispute} />
+        <Recap view={view} nick={nick} people={people} t={t} onSkip={room.skipRecap} onDispute={room.dispute} />
       )}
       {showTaken && r && <TakenDrawer round={r} nick={nick} log={log} people={people} onClose={() => setShowTaken(false)} />}
       {m?.manualPause && (

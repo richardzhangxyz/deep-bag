@@ -345,9 +345,11 @@ export class Match {
     if (!entry) {
       const pen = this.penalties[seat];
       const before = pen[r.index] ?? 0;
-      const add = Math.max(0, Math.min(this.cfg.wrongAnswerPenalty, this.cfg.maxPenaltyPerRound - before));
+      // Prompts built on fields with known gaps (like birth country) never cost points.
+      const add = this.question.noPenalty ? 0 : Math.max(0, Math.min(this.cfg.wrongAnswerPenalty, this.cfg.maxPenaltyPerRound - before));
       pen[r.index] = before + add;
-      return { ok: false, code: "not_eligible", message: `${player.name} doesn't fit this prompt.${add ? ` −${add} pts` : ""}`, penalty: add };
+      const msg = this.question.noPenalty ? `${player.name} isn't in our records for this prompt. No penalty.` : `${player.name} doesn't fit this prompt.${add ? ` −${add} pts` : ""}`;
+      return { ok: false, code: "not_eligible", message: msg, penalty: add };
     }
 
     // Accept.
@@ -433,6 +435,15 @@ export class Match {
     this.pausedAt = null;
     this.pausedRemaining = null;
     return [this.emit({ type: "resumed", at: now })];
+  }
+
+  /** Everyone tapped Skip on the recap: move on almost right away. Returns true if it changed. */
+  skipRecap(now: number, gapMs = 250): boolean {
+    const r = this.round;
+    if (this.pausedAt !== null || r.stage !== "done" || r.recapEndsAt === null) return false;
+    if (r.recapEndsAt <= now + gapMs) return false;
+    r.recapEndsAt = now + gapMs;
+    return true;
   }
 
   /** End the match without a winner (e.g. everyone else left). */

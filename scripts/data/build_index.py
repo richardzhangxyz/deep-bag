@@ -279,7 +279,7 @@ def main() -> int:
         """
         create table seas as
         select pid, season, count(distinct game_id) g, sum(pts) pts, sum(reb) reb, sum(ast) ast,
-               sum(fg3) fg3, count(*) filter (where starter) gs,
+               sum(fg3) fg3, sum(stl) stl, sum(blk) blk, count(*) filter (where starter) gs,
                string_agg(distinct tab, '/') teams
         from box where st=2 group by pid, season
         """
@@ -298,13 +298,18 @@ def main() -> int:
 
     questions: list[dict] = []
 
-    def add(qid, family, prompt, definition, elig: dict[str, str], broad=True, intersection=False, single_team=False, notes=None):
+    def add(qid, family, prompt, definition, elig: dict[str, str], broad=True, intersection=False, single_team=False, notes=None, no_penalty=False):
         elig = {k: v for k, v in elig.items() if k in players}
+        # Hand-checked additions for known gaps in the source data (overrides.json "extraEligible").
+        for name, ev in overrides.get("extraEligible", {}).get(qid, {}).items():
+            pid = resolve(name)
+            if pid and pid in players:
+                elig[pid] = ev
         questions.append({
             "id": qid, "family": family, "prompt": prompt, "definition": definition,
             "broad": broad, "intersection": intersection, "singleTeam": single_team,
             "eligible": elig, "notes": notes,
-        })
+        } | ({"noPenalty": True} if no_penalty else {}))
 
     cov = f"Counts {COVERAGE_LABEL}."
 
@@ -323,6 +328,17 @@ def main() -> int:
     big_night("threes8", "fg3>=8", "threes", "Name someone who made 8+ threes in a regular-season game.", "fg3")
     big_night("ast15", "ast>=15", "ast", "Name someone who dished 15+ assists in a regular-season game.", "ast")
     big_night("blk7", "blk>=7", "blk", "Name someone who blocked 7+ shots in a regular-season game.", "blk")
+    big_night("pts50", "pts>=50", "pts", "Name someone who scored 50+ points in a regular-season game.", "pts")
+    big_night("stl6", "stl>=6", "stl", "Name someone who had 6+ steals in a regular-season game.", "stl")
+    big_night("bench30", "pts>=30 and not starter", "pts off the bench", "Name someone who scored 30+ off the bench in a regular-season game.", "pts")
+    res = q("""
+        select pid, pts, reb, d, tab, oab, count(*) over (partition by pid) n from box
+        where st=2 and pts>=20 and reb>=20
+        qualify row_number() over (partition by pid order by d)=1
+    """)
+    add("twenty20", "Big nights", "Name someone who had a 20-point, 20-rebound game.",
+        f"At least 20 points and 20 rebounds in one regular-season game. {cov}",
+        {str(pid): f"{p} pts, {r} reb for {t} vs {o}, {fmt_date(d)}" + (f" ({n} total)" if n > 1 else "") for pid, p, r, d, t, o, n in res})
     res = q("""
         select pid, pts, reb, ast, d, tab, oab, count(*) over (partition by pid) n from box
         where st=2 and ((pts>=10)::int + (reb>=10)::int + (ast>=10)::int + (stl>=10)::int + (blk>=10)::int) >= 3
@@ -349,6 +365,11 @@ def main() -> int:
     season_ms("rpg10", "reb*1.0/g >= 10", "Name someone who averaged 10+ rebounds in a season.", f"Regular season. {min_rule}", "round(reb*1.0/g,1) || ' rpg'")
     season_ms("apg8", "ast*1.0/g >= 8", "Name someone who averaged 8+ assists in a season.", f"Regular season. {min_rule}", "round(ast*1.0/g,1) || ' apg'")
     season_ms("threes150", "fg3 >= 150", "Name someone who made 150+ threes in a season.", "Regular-season total for one season, all teams combined.", "fg3 || ' threes'", need_min=False)
+    season_ms("ppg25", "pts*1.0/g >= 25", "Name someone who averaged 25+ points in a season.", f"Regular season. {min_rule}", "round(pts*1.0/g,1) || ' ppg'")
+    season_ms("apg10", "ast*1.0/g >= 10", "Name someone who averaged 10+ assists in a season.", f"Regular season. {min_rule}", "round(ast*1.0/g,1) || ' apg'")
+    season_ms("spg2", "stl*1.0/g >= 2", "Name someone who averaged 2+ steals in a season.", f"Regular season. {min_rule}", "round(stl*1.0/g,1) || ' spg'")
+    season_ms("bpg2", "blk*1.0/g >= 2.5", "Name someone who averaged 2.5+ blocks in a season.", f"Regular season. {min_rule}", "round(blk*1.0/g,1) || ' bpg'")
+    season_ms("pts2000", "pts >= 2000", "Name someone who scored 2,000+ points in a season.", "Regular-season total for one season, all teams combined.", "pts || ' points'", need_min=False)
     season_ms("gs82", "gs >= 82", "Name someone who started all 82 games in a season.", "82 regular-season starts in one season, all teams combined.", "gs || ' starts'", need_min=False)
 
     # Teammates (shared a regular-season game on the same side)
@@ -374,6 +395,9 @@ def main() -> int:
     teammates("tm_dirk", "Dirk Nowitzki", "Dirk Nowitzki")
     teammates("tm_harden", "James Harden", "James Harden")
     teammates("tm_cp3", "Chris Paul", "Chris Paul")
+    for star in ["Giannis Antetokounmpo", "Nikola Jokic", "Kawhi Leonard", "Russell Westbrook", "Kevin Garnett", "Dwyane Wade",
+                 "Carmelo Anthony", "Damian Lillard", "Allen Iverson", "Paul Pierce", "Steve Nash", "Luka Doncic", "Anthony Davis", "Vince Carter"]:
+        teammates("tm_" + re.sub(r"[^a-z]", "", star.lower().split()[-1]), star, star)
 
     # Draft stories (draft facts from ESPN player_core)
     def draft_ev(p):
@@ -477,6 +501,13 @@ def main() -> int:
     both("jr_lakers_celtics", 13, 2, "Lakers", "Celtics")
     both("jr_heat_cavs", 14, 5, "Heat", "Cavaliers")
     both("jr_bulls_warriors", 4, 9, "Bulls", "Warriors")
+    both("jr_spurs_rockets", 24, 10, "Spurs", "Rockets")
+    both("jr_suns_lakers", 21, 13, "Suns", "Lakers")
+    both("jr_nets_knicks", 17, 18, "Nets", "Knicks")
+    both("jr_clippers_lakers", 12, 13, "Clippers", "Lakers")
+    both("jr_pistons_bulls", 8, 4, "Pistons", "Bulls")
+    both("jr_thunder_rockets", 25, 10, "Thunder (or SuperSonics)", "Rockets")
+    both("jr_raptors_nuggets", 28, 7, "Raptors", "Nuggets")
     res = q("""
         with s as (select pid, season, fid, min(d) d0 from box group by all),
         o as (select *, lag(fid) over (partition by pid order by d0) prev from s),
@@ -497,7 +528,30 @@ def main() -> int:
             {k: f"College: {cname}" for k, p in players.items() if p["collegeId"] == cid})
     add("born_outside_us", "Basketball roots", "Name an NBA player born outside the United States.",
         f"Birth country is not the USA in the ESPN player record. Played {COVERAGE_LABEL}.",
-        {k: f"Born in {p['country']}" for k, p in players.items() if p["country"] and p["country"] not in ("USA", "United States")})
+        {k: f"Born in {p['country']}" for k, p in players.items() if p["country"] and p["country"] not in ("USA", "United States")}, no_penalty=True)
+
+    for country, label in [("Canada", "Canada"), ("France", "France"), ("Australia", "Australia")]:
+        add(f"born_{country.lower()}", "Basketball roots", f"Name an NBA player born in {label}.",
+            f"Birth country listed as {label} in the ESPN player record. Played {COVERAGE_LABEL}.",
+            {k: f"Born in {p['country']}" for k, p in players.items() if p["country"] == country}, no_penalty=True)
+    for yr in (1996, 2003, 2009, 2018):
+        add(f"draft_{yr}", "Draft stories", f"Name a player from the {yr} NBA draft.",
+            f"Selected in the {yr} draft (either round). Played at least one game {COVERAGE_LABEL}.",
+            {k: draft_ev(p) for k, p in players.items() if p["draftYear"] == yr})
+
+    # Playoff big nights
+    res = q("""
+        select pid, pts, reb, ast, d, tab, oab, count(*) over (partition by pid) n from box
+        where st=3 and ((pts>=10)::int + (reb>=10)::int + (ast>=10)::int + (stl>=10)::int + (blk>=10)::int) >= 3
+        qualify row_number() over (partition by pid order by d)=1
+    """)
+    add("po_tripdub", "Playoffs", "Name someone who had a triple-double in a playoff game.",
+        f"Double figures in three of points, rebounds, assists, steals, blocks in one playoff game. {cov}",
+        {str(pid): f"{p}/{r}/{a} for {t} vs {o}, {fmt_date(d)}" + (f" ({n} total)" if n > 1 else "") for pid, p, r, a, d, t, o, n in res})
+    res = q("""select pid, fg3, d, tab, oab, count(*) over (partition by pid) n from box where st=3 and fg3>=6
+               qualify row_number() over (partition by pid order by fg3 desc, d)=1""")
+    add("po_threes6", "Playoffs", "Name someone who made 6+ threes in a playoff game.", f"NBA playoff game. {cov}",
+        {str(pid): f"{v} threes for {t} vs {o}, {fmt_date(d)}" + (f" ({n} such games)" if n > 1 else "") for pid, v, d, t, o, n in res})
 
     # Intersections
     add("x_allstar_title", "Intersections", "Name an All-Star who also won an NBA title.",

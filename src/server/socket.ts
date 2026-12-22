@@ -126,6 +126,9 @@ export function attachSockets(io: IO, registry: RoomRegistry) {
       if (typeof ack === "function") ack(res);
     });
     socket.on("room:court", (p) => room && personId && room.setCourt(personId, p?.court));
+    socket.on("match:skip", () => {
+      if (room && personId) room.skipRecap(personId);
+    });
     socket.on("match:pause", (ack) => {
       const res = room && personId ? room.togglePause(personId) : { ok: false, error: "Not in a room." };
       if (typeof ack === "function") ack(res);

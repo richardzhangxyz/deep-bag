@@ -28,6 +28,7 @@ export interface RoomApi {
   removeBot: (id: string) => Promise<{ ok: boolean; error?: string }>;
   setCourt: (court: CourtSetting) => void;
   togglePause: () => Promise<{ ok: boolean; error?: string }>;
+  skipRecap: () => void;
   leave: () => void;
 }
 
@@ -185,5 +186,8 @@ export function useRoom(code: string, profile: Profile | null, onCreated?: (code
     if (c) saveToken(c, "");
     setTimeout(() => s.close(), 150);
   }, []);
-  return { view, conn, error, now, onEvent, submit, start, react, predict, ready, updateProfile, dispute, addBot, removeBot, setCourt, togglePause, leave };
+  const skipRecap = useCallback(() => {
+    sockRef.current?.emit("match:skip");
+  }, []);
+  return { view, conn, error, now, onEvent, submit, start, react, predict, ready, updateProfile, dispute, addBot, removeBot, setCourt, togglePause, skipRecap, leave };
 }
