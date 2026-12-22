@@ -20,6 +20,7 @@ import {
   type SubmitAck,
 } from "../shared/protocol";
 import type { GameLog } from "./log";
+import type { Stats } from "./stats";
 
 export interface Clock {
   now(): number;
@@ -51,6 +52,10 @@ interface Person extends Profile {
   wins: number;
   calls: { right: number; total: number };
   lastReactionAt: number;
+  /** Anonymous browser id, for the private stats page only. Never sent to other players. */
+  visitor?: string;
+  /** When they last dropped out of the current match. */
+  goneAt?: number;
   /** Practice bot run by the server. Always connected, never host. */
   bot?: boolean;
 }
@@ -79,6 +84,8 @@ export class Room {
   courtSetting: CourtSetting = "random";
   private lobbyCourt: CourtId;
   private courtPlan: CourtId[] = [];
+  stats?: Stats;
+  private playStartedAt: number | null = null;
   /** The host paused a practice game. */
   private manualPause = false;
 
@@ -99,7 +106,7 @@ export class Room {
   // ---------------------------------------------------------------- membership
 
   /** Join or rejoin. A valid reconnect token restores the same seat. */
-  join(profileIn: Partial<Profile>, token?: string): JoinAck & { personId?: string } {
+  join(profileIn: Partial<Profile>, token?: string, visitor?: string): JoinAck & { personId?: string } {
     const now = this.clock.now();
     this.lastActivity = now;
     if (token) {
@@ -122,12 +129,14 @@ export class Room {
       joinedAt: now,
       // New arrivals during a match watch until the next game.
       seated: !inMatch && seatedCount < GAME_CONFIG.maxPlayers,
+      visitor,
       ready: false,
       wins: 0,
       calls: { right: 0, total: 0 },
       lastReactionAt: 0,
     };
     this.people.set(person.id, person);
+    if (visitor) this.stats?.look(visitor, person);
     if (!this.hostId || !this.people.get(this.hostId)?.connections) this.hostId = person.id;
     this.pushEvent({ kind: "joined", seq: 0, at: now, person: person.id });
     this.broadcast();
@@ -294,6 +303,7 @@ export class Room {
   private onConnectionChange(p: Person, now: number) {
     const connected = p.connections > 0;
     if (this.match) this.match.setConnected(p.id, connected);
+    p.goneAt = connected ? undefined : now;
     if (!connected) {
       this.pushEvent({ kind: "left", seq: 0, at: now, person: p.id });
       // In the lobby, someone who leaves before a match frees their seat after they are gone.
@@ -321,6 +331,7 @@ export class Room {
     p.jerseyColor = prof.jerseyColor;
     p.jerseyNumber = prof.jerseyNumber;
     p.avatar = prof.avatar;
+    if (p.visitor) this.stats?.look(p.visitor, p);
     this.broadcast();
   }
 
@@ -358,6 +369,9 @@ export class Room {
       const order = shuffle(ids.filter((c) => c !== this.lobbyCourt), this.rng);
       this.courtPlan = questions.map((_, i) => order[i % order.length]);
     }
+    this.playStartedAt = now;
+    for (const p of candidates) p.goneAt = undefined;
+    this.stats?.track("start", null, { humans: candidates.filter((p) => !p.bot).length, bots: candidates.filter((p) => p.bot).length });
     this.log?.write({ type: "match_start", room: this.code, at: now, seats: seats.length, dataVersion: this.bank.meta.version, questions: questions.map((q) => q.id) });
     this.handleEngineEvents(this.match.log.slice());
     this.schedule();
@@ -558,6 +572,7 @@ export class Room {
           break;
         case "matchEnd": {
           this.matchesPlayed++;
+          this.recordPlay(e.at, e.abandoned ? "abandoned" : "finished");
           const st = m.standings();
           if (!e.abandoned) for (const s of st) if (s.winner) this.people.get(s.seat)!.wins++;
           for (const p of this.people.values()) if (p.bot) p.ready = true;
@@ -570,6 +585,19 @@ export class Room {
           break;
       }
     }
+  }
+
+  /** Save how long each person played this match. Runs once per match. */
+  recordPlay(now: number, end: "finished" | "abandoned" | "restart") {
+    const from = this.playStartedAt;
+    if (from === null || !this.match) return;
+    this.playStartedAt = null;
+    for (const seat of this.match.order) {
+      const p = this.people.get(seat);
+      if (!p?.visitor) continue;
+      this.stats?.track("play", p.visitor, { seconds: Math.max(0, Math.round(((p.goneAt ?? now) - from) / 1000)), end });
+    }
+    this.stats?.track("finish", null, { abandoned: end !== "finished" });
   }
 
   private resolvePredictions(turnId: number, outcome: "survive" | "caught") {

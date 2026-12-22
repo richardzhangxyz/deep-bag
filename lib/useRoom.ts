@@ -4,6 +4,7 @@ import { io, type Socket } from "socket.io-client";
 import type { ClientToServer, Emote, JoinAck, Profile, RoomEvent, RoomView, ServerToClient, SubmitAck } from "@/src/shared/protocol";
 import type { CourtSetting } from "@/src/shared/courts";
 import { loadToken, saveToken } from "./storage";
+import { visitorId } from "./visitor";
 
 type Sock = Socket<ServerToClient, ClientToServer>;
 
@@ -50,7 +51,7 @@ export function useRoom(code: string, profile: Profile | null, onCreated?: (code
 
   useEffect(() => {
     if (!profile) return;
-    const s: Sock = io({ transports: ["websocket", "polling"], reconnectionDelay: 500, reconnectionDelayMax: 3000 });
+    const s: Sock = io({ auth: { visitor: visitorId() }, transports: ["websocket", "polling"], reconnectionDelay: 500, reconnectionDelayMax: 3000 });
     sockRef.current = s;
 
     const syncClock = () => {

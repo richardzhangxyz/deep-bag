@@ -3,6 +3,7 @@ import type { Bank } from "../data/bank";
 import type { ClientToServer, ServerToClient } from "../shared/protocol";
 import { Room, realClock, type Clock } from "./room";
 import type { GameLog } from "./log";
+import { isVisitorId, type Stats } from "./stats";
 import type { GameConfig } from "../shared/config";
 
 const CODE_ALPHABET = "BCDFGHJKLMNPQRSTVWXZ"; // no vowels: no accidental words, no 0/O confusion
@@ -21,6 +22,7 @@ export class RoomRegistry {
     private log?: GameLog,
     private clock: Clock = realClock,
     private config?: Partial<GameConfig>,
+    private playStats?: Stats,
   ) {
     setInterval(() => this.sweep(), 10 * 60 * 1000).unref();
   }
@@ -42,12 +44,18 @@ export class RoomRegistry {
       this.log,
       this.config,
     );
+    room.stats = this.playStats;
     this.rooms.set(code, room);
     return room;
   }
 
   get(code: string): Room | undefined {
     return this.rooms.get(String(code ?? "").toUpperCase().trim());
+  }
+
+  /** Count play time in games that a restart is about to end. */
+  recordOpenGames() {
+    for (const r of this.rooms.values()) r.recordPlay(this.clock.now(), "restart");
   }
 
   /** Live counts for the home page. */
@@ -77,6 +85,7 @@ export function attachSockets(io: IO, registry: RoomRegistry) {
   io.on("connection", (socket: Sock) => {
     let room: Room | null = null;
     let personId: string | null = null;
+    const visitor = isVisitorId(socket.handshake.auth?.visitor) ? socket.handshake.auth.visitor : undefined;
 
     const enter = (r: Room, ack: ReturnType<Room["join"]>) => {
       room = r;
@@ -91,7 +100,7 @@ export function attachSockets(io: IO, registry: RoomRegistry) {
     socket.on("room:create", ({ profile }, ack) => {
       if (room) return ack({ ok: false, error: "Already in a room." });
       const r = registry.create();
-      const res = r.join(profile);
+      const res = r.join(profile, undefined, visitor);
       enter(r, res);
       ack(res);
     });
@@ -100,7 +109,7 @@ export function attachSockets(io: IO, registry: RoomRegistry) {
       if (room) return ack({ ok: false, error: "Already in a room." });
       const r = registry.get(code);
       if (!r) return ack({ ok: false, error: "That room doesn't exist (or the server restarted). Start a new pickup." });
-      const res = r.join(profile, token);
+      const res = r.join(profile, token, visitor);
       enter(r, res);
       ack(res);
     });

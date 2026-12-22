@@ -1,0 +1,62 @@
+.lock { height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 16px; }
+.lock form { display: grid; gap: 12px; width: min(340px, calc(100vw - 32px)); }
+.lock h1 { font-size: 18px; margin: 0; }
+.error { color: var(--bad); margin: 0; font-size: 14px; }
+.empty { color: var(--muted); font-size: 14px; margin: 8px 0; }
+
+.page { height: 100dvh; overflow: hidden; max-width: 1280px; margin: 0 auto; padding: 10px 12px calc(10px + var(--safe-bottom)); display: flex; flex-direction: column; gap: 10px; }
+.top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.top a { color: inherit; text-decoration: none; }
+.top h1 { font-size: 16px; margin: 0 auto 0 0; }
+.seg { display: inline-flex; border: 2px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.seg button, .tabs button, .refresh { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 6px 9px; white-space: nowrap; }
+.seg button[aria-pressed="true"], .tabs button[aria-pressed="true"] { background: #3a2f63; color: var(--text); }
+.refresh { border: 2px solid var(--line); border-radius: var(--radius); color: var(--text); }
+
+.tiles { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tiles > div, .grid > section { background: var(--panel); border: 2px solid var(--line); border-radius: var(--radius); }
+.tiles > div { padding: 7px 9px; min-width: 0; }
+.tiles dt { color: var(--muted); font-size: 12px; }
+.tiles dd { margin: 0; font-size: 20px; font-weight: 800; white-space: nowrap; }
+.tiles small { color: var(--muted); font-size: 11px; line-height: 1.25; display: block; }
+
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); border: 2px solid var(--line); border-radius: var(--radius); overflow: hidden; flex: none; }
+.tabs button { min-height: 40px; }
+.grid { flex: 1; min-height: 0; display: grid; }
+.grid > section { min-height: 0; min-width: 0; padding: 10px 12px; display: none; flex-direction: column; gap: 8px; }
+.page[data-tab="days"] .days, .page[data-tab="where"] .where, .page[data-tab="looks"] .looks, .page[data-tab="people"] .people { display: flex; }
+.grid header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex: none; }
+.grid h2 { font-size: 12px; margin: 0; white-space: nowrap; }
+.scroll { flex: 1; min-height: 0; overflow: auto; }
+
+.chart { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.readout { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+.readout b { color: var(--text); }
+.max { font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.cols { flex: 1; min-height: 0; display: flex; align-items: stretch; border-bottom: 1px solid var(--muted); }
+.cols button { flex: 1 1 0; min-width: 0; border: 0; padding: 0 1px; background: transparent; display: flex; align-items: flex-end; justify-content: center; }
+.cols i { display: block; width: 100%; max-width: 32px; background: #3987e5; border-radius: 4px 4px 0 0; }
+.cols .on { background: #ffffff12; }
+.axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); padding-top: 3px; }
+
+.bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 13px; }
+.bars li { display: grid; grid-template-columns: minmax(90px, 38%) minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.barLabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track i { display: block; height: 10px; min-width: 2px; background: #3987e5; border-radius: 0 4px 4px 0; }
+.face { display: inline-flex; align-items: center; gap: 6px; text-transform: none; }
+.barLabel .face { text-transform: capitalize; }
+
+.people table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.people th { position: sticky; top: 0; background: var(--panel); text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; }
+.people th, .people td { padding: 4px 6px 4px 0; border-bottom: 1px solid var(--line); }
+.people th:nth-child(n + 3), .people td:nth-child(n + 3) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+@media (min-width: 900px) {
+  .page { padding: 14px 20px; }
+  .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .tiles dd { font-size: 24px; }
+  .tabs { display: none; }
+  .grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .grid > section { display: flex; }
+  .days { order: 1; } .where { order: 2; } .people { order: 3; } .looks { order: 4; }
+}
