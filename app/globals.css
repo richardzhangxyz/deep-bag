@@ -821,3 +821,14 @@ main.learn.lesson { height: 100dvh; min-height: 0; overflow: hidden; display: fl
 .lineup-detail { grid-column: 1 / -1; order: 3; margin-top: 4px; font-size: 12px; }
 .overlay .sheet .lineups { margin-top: 6px; }
 @media (min-width: 900px) { .how .how-sheet ol.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* ---------- Lobby polish (2026-12-22) ---------- */
+.lobby-card .invite { grid-template-columns: minmax(0, 1fr); }
+.lobby-card .invite-link { min-width: 0; }
+.lobby-card .invite-link .btn { flex: none; }
+.lobby-controls { align-items: end; }
+.lobby-controls select.field, .lobby-controls .add-bot { height: 40px; min-height: 40px; box-sizing: border-box; }
+.lobby-controls select.field { font-family: var(--font-pixel), monospace; font-size: 12px; letter-spacing: 0.02em; padding: 0 8px; }
+.lobby-controls .add-bot { padding: 0 12px; box-shadow: 0 3px 0 var(--ink); }
+.people-head .linkish { font-family: var(--font-pixel), monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent2); }
+.lobby-dock > .btn:disabled { background: #221b3d; color: var(--muted); border: 2px dashed var(--line); box-shadow: none; opacity: 1; }
