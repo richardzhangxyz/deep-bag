@@ -10,5 +10,22 @@
     }
   },
   "disabledQuestions": {},
-  "questionFlags": {}
+  "questionFlags": {},
+  "extraEligible": {
+    "_reason": "ESPN player records leave birth country blank for many players. These are well-documented birthplaces added by hand.",
+    "born_canada": {
+      "Rick Fox": "Born in Toronto, Canada",
+      "Jamaal Magloire": "Born in Toronto, Canada",
+      "Todd MacCulloch": "Born in Winnipeg, Canada"
+    },
+    "born_australia": {
+      "Josh Giddey": "Born in Melbourne, Australia"
+    },
+    "born_outside_us": {
+      "Rick Fox": "Born in Toronto, Canada",
+      "Jamaal Magloire": "Born in Toronto, Canada",
+      "Todd MacCulloch": "Born in Winnipeg, Canada",
+      "Josh Giddey": "Born in Melbourne, Australia"
+    }
+  }
 }

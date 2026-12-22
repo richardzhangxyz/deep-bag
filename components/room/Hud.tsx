@@ -71,6 +71,38 @@ export function TurnClock({ view, t, nick }: { view: RoomView; t: number; nick: 
   );
 }
 
+/**
+ * Big clock on the court while YOU hold the ball, so the countdown can't be missed on a wide screen.
+ * Returns the urgency too, so the court frame can pulse red.
+ */
+export function courtClock(view: RoomView, t: number): { text: string; sub: string; tone: "ok" | "warn" | "danger" } | null {
+  const r = view.match?.round;
+  if (!r || r.holder !== view.you || t < r.catchAt) return null;
+  if (r.stage === "opening" && r.openingDeadline) {
+    const left = Math.max(0, r.openingDeadline - t);
+    const s = Math.ceil(left / 1000);
+    const pct = left / r.openingTurnMs;
+    return { text: String(s), sub: s <= 3 ? "Pass now!" : "Your pass", tone: pct > 0.5 ? "ok" : pct > 0.3 ? "warn" : "danger" };
+  }
+  if (r.stage === "hot") {
+    const safe = r.safeUntil ? r.safeUntil - t : 0;
+    if (safe > 0) return { text: String(Math.ceil(safe / 1000)), sub: "Safe, then the buzzer can hit", tone: "warn" };
+    return { text: "PASS!", sub: "Buzzer could go any second", tone: "danger" };
+  }
+  return null;
+}
+
+export function CourtClock({ view, t }: { view: RoomView; t: number }) {
+  const c = courtClock(view, t);
+  if (!c) return null;
+  return (
+    <div className={`court-clock ${c.tone}`} role="timer" aria-live="off">
+      <b key={c.text}>{c.text}</b>
+      <small>{c.sub}</small>
+    </div>
+  );
+}
+
 /** Live leaderboard: banked total, plus this round's pick that is still at stake. */
 export function Scoreboard({ view, people, compact }: { view: RoomView; people: Map<string, PersonView>; compact?: boolean }) {
   const m = view.match!;

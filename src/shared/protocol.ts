@@ -78,6 +78,8 @@ export interface RoundView {
   lostPick: PickView | null;
   endReason: string | null;
   recapEndsAt: number | null;
+  /** People who tapped Skip on this round's recap (the next round starts once everyone has). */
+  skipped: string[];
   /** When the round ended (server time). */
   endedAt: number | null;
   predictions: { survive: number; caught: number; yours: "survive" | "caught" | null };
@@ -182,6 +184,7 @@ export interface ClientToServer {
   "room:court": (p: { court: CourtSetting }) => void;
   "room:leave": () => void;
   "match:pause": (ack: (a: { ok: boolean; error?: string }) => void) => void;
+  "match:skip": () => void;
   dispute: (p: { round: number; seat: string; note: string }, ack: (a: { ok: boolean }) => void) => void;
   "time:ping": (t0: number, ack: (serverNow: number) => void) => void;
 }

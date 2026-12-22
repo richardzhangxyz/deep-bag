@@ -38,6 +38,12 @@ export function Dock({
   const [feedback, setFeedback] = useState<{ msg: string; kind: "bad" | "good" | "info" } | null>(null);
   const [suggestion, setSuggestion] = useState<{ playerId: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<{ name: string; points: number; id: number } | null>(null);
+  useEffect(() => {
+    if (!picked) return;
+    const id = setTimeout(() => setPicked(null), 2200);
+    return () => clearTimeout(id);
+  }, [picked]);
   const inputRef = useRef<HTMLInputElement>(null);
   const live = r.live[me];
   const isHolder = r.holder === me && (r.stage === "opening" || r.stage === "hot");
@@ -71,6 +77,7 @@ export function Dock({
       setText("");
       setSuggestion(null);
       setFeedback({ msg: `${a.accepted!.name} counts! ${a.accepted!.points} pts`, kind: "good" });
+      setPicked({ name: a.accepted!.name, points: a.accepted!.points, id: Date.now() });
     } else {
       sfx.reject();
       if (a.code === "suggest" && a.suggestion) setSuggestion(a.suggestion);
@@ -89,7 +96,17 @@ export function Dock({
       <Scoreboard view={view} people={people} />
       {seated ? (
         <>
-          <div className="livepick">
+          {picked && (
+            <div className="pick-pop" key={picked.id} role="status">
+              <small>You picked</small>
+              <b>{picked.name}</b>
+              <span className="row" style={{ gap: 6, justifyContent: "center" }}>
+                <TierTag points={picked.points} />
+                <span className="pts live">+{picked.points}</span>
+              </span>
+            </div>
+          )}
+          <div className={`livepick ${live ? "has-pick" : ""}`} key={live?.name ?? "none"}>
             <span style={{ minWidth: 0 }}>
               <span className="who">{out ? "You're out this round" : r.stage === "hot" ? "Your pick (lose it if you get caught)" : "Your pick this round"}</span>
               <br />

@@ -88,6 +88,9 @@ export class Room {
   private playStartedAt: number | null = null;
   /** The host paused a practice game. */
   private manualPause = false;
+  /** People who tapped Skip on the current round's recap. */
+  private recapSkips = new Set<string>();
+  private recapSkipsRound = -1;
 
   constructor(
     code: string,
@@ -221,6 +224,24 @@ export class Room {
       this.handleEngineEvents(m.pause(now));
     }
     this.schedule();
+    this.broadcast();
+    return { ok: true };
+  }
+
+  /** Skip the recap. Once every connected player in the game has skipped, the next round starts. */
+  skipRecap(personId: string): { ok: boolean; error?: string } {
+    const m = this.match;
+    if (!m || m.phase !== "recap" || !m.order.includes(personId)) return { ok: false, error: "Nothing to skip." };
+    if (this.recapSkipsRound !== m.round.index) {
+      this.recapSkipsRound = m.round.index;
+      this.recapSkips.clear();
+    }
+    this.recapSkips.add(personId);
+    const waiting = m.order.filter((s) => {
+      const p = this.people.get(s);
+      return p && !p.bot && p.connections > 0 && !this.recapSkips.has(s);
+    });
+    if (!waiting.length && m.skipRecap(this.clock.now())) this.schedule();
     this.broadcast();
     return { ok: true };
   }
@@ -705,6 +726,7 @@ export class Room {
           lostPick: this.lostPick ? pickView(this.lostPick) : null,
           endReason: r.endReason,
           recapEndsAt: r.recapEndsAt,
+          skipped: this.recapSkipsRound === r.index ? [...this.recapSkips] : [],
           endedAt: r.endedAt,
           predictions: {
             survive: preds ? [...preds.values()].filter((c) => c === "survive").length : 0,

@@ -1,5 +1,6 @@
 "use client";
 import type { PassType } from "@/src/shared/passes";
+import type { ShotKind } from "./shots";
 
 /** Time (ms) the passer winds up with the ball still in hand, inside the fixed pass window. */
 export const WINDUP_MS = 160;
@@ -29,8 +30,9 @@ export class Director {
   deadBallSeat: string | null = null;
   /** When the round ended (server time), for the winner's shot. */
   buzzAt: number | null = null;
-  /** The round winner's celebration shot at the hoop. */
-  shot: { round: number; seat: string; at: number; kind: "dunk" | "layup" | "three" } | null = null;
+  /** Round winners' celebration shots at the hoop (more than one on a tie). */
+  shots: { seat: string; at: number; kind: ShotKind; side: -1 | 1; passer: string | null }[] = [];
+  shotRound: number | null = null;
 
   seat(id: string): SeatAnim {
     let s = this.seats.get(id);

@@ -46,9 +46,12 @@ export function matchNames(list: Entry[], typed: string, limit = 4, exclude?: Se
   if (q.length < 2) return [];
   const qt = q.split(" ");
   const out: string[] = [];
+  // A fully typed name still shows as an option, first in the list, so it can be tapped.
+  const exact = list.find((e) => e.key === q && !exclude?.has(e.name));
+  if (exact) out.push(exact.name);
   for (const e of list) {
     if (out.length >= limit) break;
-    if (e.key === q || exclude?.has(e.name)) continue;
+    if (e === exact || exclude?.has(e.name)) continue;
     if (qt.every((t) => e.tokens.some((tok) => tok.startsWith(t)))) out.push(e.name);
   }
   return out;

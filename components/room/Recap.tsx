@@ -36,7 +36,17 @@ export function Recap({
       <div className="sheet" role="dialog" aria-label="Round recap">
         <div className="row" style={{ justifyContent: "space-between" }}>
           <h2>{headline}</h2>
-          <button className="btn small ghost" onClick={onSkip}>Skip</button>
+          {(() => {
+            const waiting = view.match!.order.filter((s) => {
+              const p = people.get(s);
+              return p && !p.bot && p.connected && !r.skipped.includes(s);
+            });
+            return r.skipped.includes(view.you) && waiting.length ? (
+              <span className="skip-wait">Waiting on {waiting.map((s) => nick(s)).join(", ")}</span>
+            ) : (
+              <button className="btn small skip-btn" onClick={onSkip}>Skip ⏭</button>
+            );
+          })()}
         </div>
         <p className="evidence">
           Round {r.index + 1}: {r.prompt} · {last ? "Starting fives" : "Next prompt"} in {left}s

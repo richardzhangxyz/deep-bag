@@ -20,6 +20,9 @@ const HOW = [
   { icon: "🏆", title: "Most points wins", text: "Add up your 5 picks. The biggest total has the Deepest Bag." },
 ];
 
+const STEPS = ["Create a game", "Send the link, or add practice bots", "Name an NBA player when the ball reaches you. Deeper names score more"];
+const LEARN_STEPS = ["Pick a path: beginner, history or plays", "Read a few short cards", "Answer 3 quick questions"];
+
 const LEARN_HOW = [
   { icon: "🃏", title: "Short lessons", text: "A few cards each, in plain words. Diagrams animate plays so you can see them happen." },
   { icon: "✅", title: "Check yourself", text: "Three quick questions after every lesson, with the reason behind each answer." },
@@ -245,11 +248,19 @@ export default function Home() {
       </section>
 
       <section className={`how ${howOpen ? "open" : ""}`} aria-label={mode === "learn" ? "How learning works" : "How to win"}>
+        <div className="how-steps">
+          <h2>{mode === "learn" ? "How it works" : "Get started"}</h2>
+          <ol>
+            {(mode === "learn" ? LEARN_STEPS : STEPS).map((t, i) => (
+              <li key={t}><b>{i + 1}</b><span>{t}</span></li>
+            ))}
+          </ol>
+        </div>
         <button className="how-toggle" onClick={() => setHowOpen(true)} aria-expanded={howOpen}>
-          {mode === "learn" ? "📖 How learning works" : "🏆 How to win"} <span aria-hidden>›</span>
+          {mode === "learn" ? "More about Learn" : "All the rules"} <span aria-hidden>›</span>
         </button>
         <div className="how-body" onClick={(e) => e.target === e.currentTarget && setHowOpen(false)}>
-        <div className="how-sheet">
+        <div className="how-sheet" role="dialog" aria-modal="true" aria-label={mode === "learn" ? "How learning works" : "How to win"}>
         <h2>{mode === "learn" ? "How learning works" : "How to win"}
           <button className="how-close" onClick={() => setHowOpen(false)} aria-label="Close">✕</button>
         </h2>

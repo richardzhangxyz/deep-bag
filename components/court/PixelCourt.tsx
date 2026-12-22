@@ -7,6 +7,7 @@ import { EMOTE_ICON, EMOTE_LABEL, type Emote, type PersonView, type RoomEvent, t
 import { sfx } from "@/lib/sound";
 import { Director, WINDUP_MS, clamp01, easeInOut } from "./director";
 import { drawLive, layoutFor, renderBackdrop, type Layout } from "./pixel/scene";
+import { pickShot, roundWinners, type ShotKind } from "./shots";
 import { INK, drawBall, inkOn, px, stampPlayer, type Expr, type PoseName } from "./pixel/sprites";
 
 interface Props {
@@ -159,22 +160,28 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
       const next = nextReceiver(v, P.map((p) => p.id));
       const flight = director.flight && t < director.flight.catchAt + 40 ? director.flight : null;
 
-      // Round winner (best banked pick) takes a celebration shot: dunk, layup or three.
-      if (rd?.stage === "done" && v.phase !== "results" && (!director.shot || director.shot.round !== rd.index)) {
-        let best: string | null = null;
-        for (const p of P) {
-          const pk = rd.live[p.id];
-          if (pk && !rd.out.includes(p.id) && rd.caught !== p.id && (!best || pk.points > rd.live[best]!.points)) best = p.id;
-        }
-        if (best) {
-          const pts = rd.live[best]!.points;
-          const at = (director.buzzAt ?? t) + (rd.caught ? 1500 : 700);
-          director.shot = { round: rd.index, seat: best, at, kind: pts >= 75 ? "dunk" : pts >= 45 ? "three" : "layup" };
-          if (!reduced) setTimeout(() => sfx.cheer(), Math.max(0, at + SHOT.make - t));
-        } else director.shot = { round: rd.index, seat: "", at: 0, kind: "layup" };
+      // Round winner(s) take a celebration shot. On a tie, every co-winner shoots from opposite sides.
+      if (rd?.stage === "done" && v.phase !== "results" && director.shotRound !== rd.index) {
+        director.shotRound = rd.index;
+        const wins = roundWinners(rd, P.map((p) => p.id));
+        const base = (director.buzzAt ?? t) + (rd.caught ? 1500 : 700);
+        const [rx] = L.rim;
+        director.shots = wins.map((seat, i) => {
+          const sx = xOf(seat) ?? rx;
+          const side: -1 | 1 = wins.length > 1 ? (i % 2 ? 1 : -1) : sx < rx ? -1 : 1;
+          const others = P.filter((p) => p.id !== seat && !wins.includes(p.id));
+          const passer = others.length ? others.reduce((a, b) => (Math.abs(b.x - sx) < Math.abs(a.x - sx) ? b : a)).id : null;
+          let kind = pickShot(rd.index, seat, rd.live[seat]!.points);
+          if (kind === "alley" && !passer) kind = "dunk";
+          return { seat, at: base + i * 220, kind, side, passer };
+        });
+        if (!reduced && wins.length) setTimeout(() => sfx.cheer(), Math.max(0, base + SHOT.make - t));
       }
-      if (rd?.stage !== "done") director.shot = null;
-      let shotBall: [number, number] | null = null;
+      if (rd?.stage !== "done") {
+        director.shots = [];
+        director.shotRound = null;
+      }
+      const shotBalls: [number, number][] = [];
 
       const order = [...P].sort((a, b) => a.y - b.y);
       for (const seat of order) {
@@ -306,59 +313,42 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
           }
         }
         let y = seat.y;
-        const shot = director.shot;
+        const shot = rd?.stage === "done" && v.phase !== "results" ? director.shots.find((x) => x.seat === seat.id) : undefined;
         let shooting = false;
-        if (shot && shot.seat === seat.id && rd?.stage === "done" && v.phase !== "results") {
+        if (shot) {
           const e = t - shot.at;
           if (e >= 0 && e < SHOT.end) {
             shooting = true;
-            const [rx] = L.rim;
-            const side = seat.x < rx ? -1 : 1;
-            const tx = shot.kind === "three" ? Math.round(rx + side * L.W * 0.24) : rx + side * 9;
-            const ty = shot.kind === "three" ? L.horizon + Math.round((L.H - L.horizon) * 0.55) : L.horizon + 16;
+            const g = shotGeometry(shot.kind, shot.side, L);
             const k = e < SHOT.back ? easeInOut(e / SHOT.run) : 1 - easeInOut((e - SHOT.back) / (SHOT.end - SHOT.back));
-            x = Math.round(seat.x + (tx - seat.x) * k);
-            y = Math.round(seat.y + (ty - seat.y) * k);
-            const fx: -1 | 0 | 1 = e < SHOT.back ? (tx > seat.x ? 1 : tx < seat.x ? -1 : 0) : tx > seat.x ? -1 : 1;
+            x = Math.round(seat.x + (g.tx - seat.x) * k);
+            y = Math.round(seat.y + (g.ty - seat.y) * k);
+            const fx: -1 | 0 | 1 = e < SHOT.back ? (g.tx > seat.x ? 1 : g.tx < seat.x ? -1 : 0) : g.tx > seat.x ? -1 : 1;
             facing = e > SHOT.run && e < SHOT.back ? 0 : fx;
-            const jumpH = shot.kind === "dunk" ? 24 : shot.kind === "layup" ? 12 : 8;
+            const dunkish = shot.kind === "dunk" || shot.kind === "windmill" || shot.kind === "alley";
             if (e < SHOT.run) {
-              pose = "dribble";
-              phase = (e / 260) % 1;
+              pose = shot.kind === "alley" ? "walk" : "dribble";
+              phase = (e / (shot.kind === "alley" ? 200 : 260)) % 1;
               expr = "focus";
             } else if (e < SHOT.run + 600) {
               const j = (e - SHOT.run) / 600;
-              lift = Math.round(Math.sin(j * Math.PI) * jumpH);
-              pose = shot.kind === "dunk" ? (j < 0.55 ? "cheer" : "hold") : j < 0.45 ? "windup" : "release";
+              lift = Math.round(Math.sin(j * Math.PI) * g.jump);
+              if (shot.kind === "fadeaway") y += Math.round(j * 8);
+              pose = dunkish ? (j < 0.55 ? "cheer" : "hold") : j < 0.45 ? "windup" : "release";
               expr = "focus";
             } else if (e < SHOT.back) {
               pose = "cheer";
               expr = "happy";
-              lift = Math.round(Math.max(0, Math.sin((e / 1000) * 9)) * 4);
+              // Co-winners bounce in sync, like a chest bump at the rim.
+              lift = Math.round(Math.max(0, Math.sin((e / 1000) * (director.shots.length > 1 ? 7 : 9))) * (director.shots.length > 1 ? 7 : 4));
             } else {
               pose = "walk";
               phase = (e / 250) % 1;
               expr = "happy";
             }
             if (reduced) lift = 0;
-            // Ball path.
-            const handY = ty - 40;
-            const rel = SHOT.run + 300;
-            const [rimX, rimY] = L.rim;
-            if (e < SHOT.run) shotBall = null; // drawn by the dribble pose below
-            else if (shot.kind === "dunk") {
-              const peak = SHOT.run + 330;
-              if (e < peak) shotBall = [x, y - 44 - lift];
-              else if (e < SHOT.make) shotBall = [rimX, rimY - 6 + ((e - peak) / (SHOT.make - peak)) * 10];
-              else shotBall = dropBall(e - SHOT.make, rimX, rimY + 6, L.horizon + 8);
-            } else if (e < rel) shotBall = [x + side * -2, y - 42 - lift];
-            else if (e < SHOT.make) {
-              const f = clamp01((e - rel) / (SHOT.make - rel));
-              const sx = tx;
-              const sy = handY - 4;
-              const arc = shot.kind === "three" ? 40 : 14;
-              shotBall = [sx + (rimX - sx) * f, sy + (rimY - 6 - sy) * f - Math.sin(f * Math.PI) * arc];
-            } else shotBall = dropBall(e - SHOT.make, rimX, rimY - 6, L.horizon + 8);
+            const ball = shotBall(shot, e, x, y, lift, g, L, P);
+            if (ball) shotBalls.push(ball);
           }
         }
         if (expr === "neutral" && ((t / 1000 + seat.x * 0.37) % 4) < 0.14) expr = "blink";
@@ -409,7 +399,7 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
         }
 
       }
-      if (shotBall) drawBall(c, shotBall[0], shotBall[1]);
+      for (const b of shotBalls) drawBall(c, b[0], b[1]);
 
       // Ball in flight: world-space trajectory between the passer's and receiver's hands.
       if (flight) {
@@ -574,6 +564,94 @@ function Clamped({ x, width, top, above, className, style, children }: { x: numb
 
 /** Winner's shot timeline (ms after it starts). */
 const SHOT = { run: 900, make: 1900, back: 3400, end: 4300 };
+
+/** Where each move is taken from, and how high the jump is. */
+function shotGeometry(kind: ShotKind, side: -1 | 1, L: Layout) {
+  const [rx] = L.rim;
+  const court = L.H - L.horizon;
+  switch (kind) {
+    case "three":
+      return { tx: Math.round(rx + side * L.W * 0.24), ty: L.horizon + Math.round(court * 0.55), jump: 8, arc: 40 };
+    case "fadeaway":
+      return { tx: Math.round(rx + side * L.W * 0.17), ty: L.horizon + Math.round(court * 0.4), jump: 10, arc: 34 };
+    case "logo":
+      return { tx: Math.round(rx + side * L.W * 0.08), ty: L.H - 14, jump: 6, arc: 70 };
+    case "floater":
+      return { tx: rx + side * 15, ty: L.horizon + 26, jump: 14, arc: 30 };
+    case "bank":
+      return { tx: rx + side * 13, ty: L.horizon + 18, jump: 12, arc: 12 };
+    case "windmill":
+      return { tx: rx + side * 9, ty: L.horizon + 16, jump: 27, arc: 0 };
+    case "alley":
+      return { tx: rx + side * 8, ty: L.horizon + 16, jump: 29, arc: 0 };
+    case "dunk":
+      return { tx: rx + side * 9, ty: L.horizon + 16, jump: 24, arc: 0 };
+    default:
+      return { tx: rx + side * 9, ty: L.horizon + 16, jump: 12, arc: 14 };
+  }
+}
+
+/** The ball's position during a celebration move, or null while it is dribbled in hand. */
+function shotBall(
+  shot: { kind: ShotKind; side: -1 | 1; passer: string | null },
+  e: number,
+  x: number,
+  y: number,
+  lift: number,
+  g: ReturnType<typeof shotGeometry>,
+  L: Layout,
+  P: { id: string; x: number; y: number }[],
+): [number, number] | null {
+  const [rimX, rimY] = L.rim;
+  const floor = L.horizon + 8;
+  const { kind, side } = shot;
+  if (kind === "alley") {
+    // A teammate lobs it up; the winner catches it at the rim and throws it down.
+    const from = P.find((p) => p.id === shot.passer);
+    const start = SHOT.run - 450;
+    const peak = SHOT.run + 330;
+    if (e < start) return from ? [from.x, from.y - 22] : null;
+    if (e < peak && from) {
+      const f = clamp01((e - start) / (peak - start));
+      const sx = from.x;
+      const sy = from.y - 22;
+      return [sx + (rimX - sx) * f, sy + (rimY - 14 - sy) * f - Math.sin(f * Math.PI) * 34];
+    }
+    if (e < SHOT.make) return [rimX, rimY - 6 + ((e - peak) / (SHOT.make - peak)) * 10];
+    return dropBall(e - SHOT.make, rimX, rimY + 6, floor);
+  }
+  if (e < SHOT.run) return null; // dribbled by the pose
+  if (kind === "dunk" || kind === "windmill") {
+    const peak = SHOT.run + 330;
+    if (kind === "windmill" && e < peak) {
+      const a = ((e - SHOT.run) / 330) * Math.PI * 2 - Math.PI / 2;
+      return [x + Math.cos(a) * 10 * side, y - 34 - lift + Math.sin(a) * 10];
+    }
+    if (e < peak) return [x, y - 44 - lift];
+    if (e < SHOT.make) return [rimX, rimY - 6 + ((e - peak) / (SHOT.make - peak)) * 10];
+    return dropBall(e - SHOT.make, rimX, rimY + 6, floor);
+  }
+  const rel = SHOT.run + 300;
+  if (e < rel) return [x + side * -2, y - 42 - lift];
+  if (e < SHOT.make) {
+    const f = clamp01((e - rel) / (SHOT.make - rel));
+    const sx = g.tx;
+    const sy = g.ty - 44;
+    if (kind === "bank") {
+      // Up to the backboard, then down through the rim.
+      const bx = rimX + side * 2;
+      const by = rimY - 18;
+      if (f < 0.7) {
+        const k = f / 0.7;
+        return [sx + (bx - sx) * k, sy + (by - sy) * k - Math.sin(k * Math.PI) * g.arc];
+      }
+      const k = (f - 0.7) / 0.3;
+      return [bx + (rimX - bx) * k, by + (rimY - 6 - by) * k];
+    }
+    return [sx + (rimX - sx) * f, sy + (rimY - 6 - sy) * f - Math.sin(f * Math.PI) * g.arc];
+  }
+  return dropBall(e - SHOT.make, rimX, rimY - 6, floor);
+}
 
 /** Ball falls through the net and bounces to rest. */
 function dropBall(e: number, x: number, y0: number, floor: number): [number, number] {
