@@ -168,12 +168,16 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
         const [rx] = L.rim;
         director.shots = wins.map((seat, i) => {
           const sx = xOf(seat) ?? rx;
-          const side: -1 | 1 = wins.length > 1 ? (i % 2 ? 1 : -1) : sx < rx ? -1 : 1;
+          // Co-winners line up side by side under the rim so nobody is hidden behind a teammate.
+          const dx = wins.length > 1 ? Math.round((i - (wins.length - 1) / 2) * 26) : 0;
+          const side: -1 | 1 = wins.length > 1 ? (dx < 0 || (dx === 0 && i % 2 === 0) ? -1 : 1) : sx < rx ? -1 : 1;
           const others = P.filter((p) => p.id !== seat && !wins.includes(p.id));
           const passer = others.length ? others.reduce((a, b) => (Math.abs(b.x - sx) < Math.abs(a.x - sx) ? b : a)).id : null;
           let kind = pickShot(rd.index, seat, rd.live[seat]!.points);
           if (kind === "alley" && !passer) kind = "dunk";
-          return { seat, at: base + i * 220, kind, side, passer };
+          // Co-winners all finish at the rim, side by side, so the shared celebration reads as one moment.
+          if (wins.length > 1 && (kind === "three" || kind === "fadeaway" || kind === "logo")) kind = kind === "logo" ? "dunk" : "floater";
+          return { seat, at: base + i * 220, kind, side, passer, dx };
         });
         if (!reduced && wins.length) setTimeout(() => sfx.cheer(), Math.max(0, base + SHOT.make - t));
       }
@@ -319,7 +323,8 @@ export default function PixelCourt({ view, now, onEvent, reducedMotion }: Props)
           const e = t - shot.at;
           if (e >= 0 && e < SHOT.end) {
             shooting = true;
-            const g = shotGeometry(shot.kind, shot.side, L);
+            const g0 = shotGeometry(shot.kind, shot.side, L);
+            const g = shot.dx || director.shots.length > 1 ? { ...g0, tx: L.rim[0] + shot.dx } : g0;
             const k = e < SHOT.back ? easeInOut(e / SHOT.run) : 1 - easeInOut((e - SHOT.back) / (SHOT.end - SHOT.back));
             x = Math.round(seat.x + (g.tx - seat.x) * k);
             y = Math.round(seat.y + (g.ty - seat.y) * k);

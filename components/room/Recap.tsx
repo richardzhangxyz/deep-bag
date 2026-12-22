@@ -1,5 +1,6 @@
 "use client";
 import type { PersonView, RoomView } from "@/src/shared/protocol";
+import { roundWinners } from "@/components/court/shots";
 import { Lineups } from "./Lineups";
 import type { Nick } from "./RoomClient";
 
@@ -31,6 +32,8 @@ export function Recap({
           : r.endReason === "openingCollapse"
             ? "Too many empty chairs. Survivors bank."
             : "Round over";
+  const wins = roundWinners(r, view.match!.order);
+  const tie = wins.length > 1 ? `Tie: ${wins.map((s) => nick(s)).join(wins.length === 2 ? " & " : ", ")} share the round at ${r.live[wins[0]]!.points} pts` : null;
   return (
     <div className="overlay">
       <div className="sheet" role="dialog" aria-label="Round recap">
@@ -48,6 +51,7 @@ export function Recap({
             );
           })()}
         </div>
+        {tie && <p className="recap-tie">🤝 {tie}</p>}
         <p className="evidence">
           Round {r.index + 1}: {r.prompt} · {last ? "Starting fives" : "Next prompt"} in {left}s
         </p>
